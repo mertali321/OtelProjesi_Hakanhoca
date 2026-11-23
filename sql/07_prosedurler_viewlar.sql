@@ -28,7 +28,6 @@ BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Oda tipi bulunamadı.';
     END IF;
 
-    -- Gecelik fiyatın değişebileceği tarihler arasındaki geceleri birlikte hesapla.
     WITH sezonlar AS (
         SELECT sezon_fiyati_id, baslangic_tarihi, bitis_tarihi, gecelik_fiyat
         FROM SezonFiyati
@@ -182,7 +181,6 @@ BEGIN
                AS doluluk_yuzdesi, v_gelir AS gelir;
 END$$
 
--- Check-out kendi transaction'ını açar. Tek başına çağrılır.
 CREATE PROCEDURE sp_check_out(
     IN p_konaklama_id INT, IN p_odeme_yontemi VARCHAR(15), IN p_tahsil_eden_kullanici_id INT,
     IN p_cikis_zamani DATETIME, IN p_dekont_veya_pos_kodu VARCHAR(100)

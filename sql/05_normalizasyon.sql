@@ -41,7 +41,6 @@ CREATE TABLE IF NOT EXISTS RezervasyonOdaTalebi (
     FOREIGN KEY (oda_tipi_id) REFERENCES OdaTipi (oda_tipi_id)
 ) ENGINE=InnoDB;
 
--- Yalnızca oda atanmamış eski kayıtlardaki tip bilgisini taşı.
 INSERT INTO RezervasyonOdaTalebi (rezervasyon_id, oda_tipi_id)
 SELECT rezervasyon_id, oda_tipi_id FROM Rezervasyon WHERE oda_id IS NULL;
 

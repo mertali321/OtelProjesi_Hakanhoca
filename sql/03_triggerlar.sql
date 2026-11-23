@@ -20,7 +20,6 @@ BEGIN
     END IF;
 
     IF NEW.oda_id IS NOT NULL AND COALESCE(NEW.durum, 'Onaylandi') NOT IN ('Iptal', 'Tamamlandi') THEN
-        -- Aynı oda için eşzamanlı rezervasyonları sıraya al.
         SELECT oda_id INTO kilitli_oda FROM Oda WHERE oda_id = NEW.oda_id FOR UPDATE;
 
         SELECT COUNT(*) INTO cakisma

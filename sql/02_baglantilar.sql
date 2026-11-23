@@ -1,6 +1,5 @@
 USE OtelYonetimDB;
 
--- Mevcut şemaya bir kez uygulanır.
 ALTER TABLE Oda
     ADD UNIQUE INDEX uq_oda_tip (oda_id, oda_tipi_id);
 
