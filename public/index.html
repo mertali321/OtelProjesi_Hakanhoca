@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Zeytin &amp; Taş Butik Otel — Yönetim Paneli</title>
+  <link rel="stylesheet" href="/panel/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">İçeriğe geç</a>
+
+  <!-- Giriş Ekranı -->
+  <section id="login-view" class="login-shell" aria-labelledby="login-heading">
+    <div class="login-card">
+      <div class="brand-mark" aria-hidden="true">ZT</div>
+      <h1 id="login-heading">Zeytin &amp; Taş Butik Otel — Yönetim Paneli</h1>
+      <p class="muted">Resepsiyon ve yönetici çalışma paneline erişmek için oturum açın.</p>
+
+      <div id="login-feedback" class="alert" role="alert" hidden></div>
+
+      <form id="login-form" class="form-stack" novalidate>
+        <div class="field">
+          <label for="login-username">Kullanıcı adı</label>
+          <input id="login-username" name="username" type="text" autocomplete="username" required maxlength="50" placeholder="Örn. resepsiyon veya yonetici">
+          <span class="field-error" id="login-username-error" aria-live="polite"></span>
+        </div>
+
+        <div class="field">
+          <label for="login-password">Parola</label>
+          <input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="1024" placeholder="Parolanızı girin">
+          <span class="field-error" id="login-password-error" aria-live="polite"></span>
+        </div>
+
+        <button type="submit" id="login-submit" class="btn btn-primary btn-block">Oturum aç</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Ana Panel -->
+  <div id="app-shell" class="app-shell" hidden>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="topbar-brand">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <div>
+            <strong class="brand-title">Zeytin &amp; Taş Butik Otel</strong>
+            <span class="brand-subtitle">Yönetim Paneli</span>
+          </div>
+        </div>
+
+        <nav class="main-nav" aria-label="Ana gezinme">
+          <button type="button" class="nav-tab is-active" data-tab="overview" aria-current="page">Genel Bakış</button>
+          <button type="button" class="nav-tab" data-tab="rooms">Odalar &amp; Türler</button>
+          <button type="button" class="nav-tab" data-tab="guests">Misafirler</button>
+          <button type="button" class="nav-tab" data-tab="reservations">Rezervasyonlar</button>
+          <button type="button" class="nav-tab" data-tab="stays">Konaklama &amp; Ödeme</button>
+          <button type="button" class="nav-tab" data-tab="reports" id="nav-reports" hidden>Raporlar &amp; Geçmiş</button>
+        </nav>
+
+        <div class="session-bar">
+          <a href="/booking/" class="btn btn-secondary btn-sm">Müşteri Sitesi</a>
+          <span id="session-badge" class="badge badge-info"></span>
+          <button type="button" id="logout-btn" class="btn btn-secondary btn-sm">Çıkış yap</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main-content" class="container" tabindex="-1">
+      <div id="global-status" class="alert" role="status" aria-live="polite" hidden></div>
+
+      <!-- 1. GENEL BAKIŞ (Resepsiyonist İlk Ekranı) -->
+      <section id="tab-overview" class="tab-panel" aria-labelledby="overview-heading">
+        <div class="page-header">
+          <div>
+            <h1 id="overview-heading">Genel Bakış</h1>
+            <p class="muted" id="overview-date-label">Bugünkü giriş, çıkış ve oda durumu özeti</p>
+          </div>
+          <div class="page-actions">
+            <button type="button" class="btn btn-secondary" id="btn-refresh-overview">Yenile</button>
+            <button type="button" class="btn btn-primary" id="btn-quick-reservation">Yeni rezervasyon</button>
+          </div>
+        </div>
+
+        <div class="kpi-strip" role="region" aria-label="Otel özet sayıları">
+          <div class="kpi-card">
+            <span class="kpi-label">Toplam Oda</span>
+            <strong class="kpi-value num" id="kpi-total-rooms">—</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Boş</span>
+            <strong class="kpi-value num" id="kpi-empty-rooms">—</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Dolu</span>
+            <strong class="kpi-value num" id="kpi-occupied-rooms">—</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Temizlikte</span>
+            <strong class="kpi-value num" id="kpi-cleaning-rooms">—</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Bugünkü Giriş</span>
+            <strong class="kpi-value num" id="kpi-checkins">—</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Bugünkü Çıkış</span>
+            <strong class="kpi-value num" id="kpi-checkouts">—</strong>
+          </div>
+        </div>
+
+        <div class="grid-two">
+          <article class="card">
+            <div class="card-header">
+              <h2>Bugünkü Girişler</h2>
+              <span class="badge badge-success num" id="badge-checkins-count">0</span>
+            </div>
+            <div class="table-scroll" role="region" aria-label="Bugünkü giriş listesi" tabindex="0">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Oda</th>
+                    <th scope="col">Misafir</th>
+                    <th scope="col">Rezervasyon</th>
+                    <th scope="col">Tarih</th>
+                    <th scope="col">İşlem</th>
+                  </tr>
+                </thead>
+                <tbody id="overview-checkins-body">
+                  <tr><td colspan="5" class="table-state">Yükleniyor...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <h2>Bugünkü Çıkışlar</h2>
+              <span class="badge badge-warning num" id="badge-checkouts-count">0</span>
+            </div>
+            <div class="table-scroll" role="region" aria-label="Bugünkü çıkış listesi" tabindex="0">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Oda</th>
+                    <th scope="col">Misafir</th>
+                    <th scope="col">Konaklama</th>
+                    <th scope="col">Tarih</th>
+                    <th scope="col">İşlem</th>
+                  </tr>
+                </thead>
+                <tbody id="overview-checkouts-body">
+                  <tr><td colspan="5" class="table-state">Yükleniyor...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+
+        <article class="card">
+          <div class="card-header">
+            <h2>Gecikmiş Çıkışlar ve Kapıdan Girişler</h2>
+            <span class="badge badge-info num" id="badge-overdue-count">0</span>
+          </div>
+          <div class="table-scroll" role="region" aria-label="Gecikmiş çıkış ve walk-in listesi" tabindex="0">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Oda</th>
+                  <th scope="col">Misafir</th>
+                  <th scope="col">Tür</th>
+                  <th scope="col">Fiili Giriş</th>
+                  <th scope="col">Planlanan Çıkış</th>
+                  <th scope="col">İşlem</th>
+                </tr>
+              </thead>
+              <tbody id="overview-overdue-body">
+                <tr><td colspan="6" class="table-state">Yükleniyor...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <!-- 2. ODALAR & TÜRLER -->
+      <section id="tab-rooms" class="tab-panel" aria-labelledby="rooms-heading" hidden>
+        <div class="page-header">
+          <div>
+            <h1 id="rooms-heading">Odalar ve Oda Türleri</h1>
+            <p class="muted">Oda durumlarını güncelleyin; yönetici yetkisiyle yeni oda veya tür ekleyin.</p>
+          </div>
+          <div class="page-actions">
+            <button type="button" class="btn btn-secondary" id="btn-refresh-rooms">Yenile</button>
+          </div>
+        </div>
+
+        <article class="card">
+          <div class="card-header">
+            <h2>Oda Listesi</h2>
+            <div class="inline-filters">
+              <label for="room-filter-status" class="sr-only">Durum filtresi</label>
+              <select id="room-filter-status">
+                <option value="">Tüm durumlar</option>
+                <option value="Bos">Boş</option>
+                <option value="Dolu">Dolu</option>
+                <option value="Temizlikte">Temizlikte</option>
+                <option value="Tadilatta">Tadilatta</option>
+                <option value="Arizali">Arızalı</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-scroll" role="region" aria-label="Oda listesi" tabindex="0">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Oda No</th>
+                  <th scope="col">Kat</th>
+                  <th scope="col">Tür</th>
+                  <th scope="col">Manzara</th>
+                  <th scope="col">Durum</th>
+                  <th scope="col">Durum Güncelle</th>
+                </tr>
+              </thead>
+              <tbody id="rooms-body">
+                <tr><td colspan="6" class="table-state">Yükleniyor...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <h2>Oda Türleri</h2>
+          </div>
+          <div class="table-scroll" role="region" aria-label="Oda türleri listesi" tabindex="0">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Tür Adı</th>
+                  <th scope="col">Kapasite</th>
+                  <th scope="col">Yatak</th>
+                  <th scope="col">Metrekare</th>
+                  <th scope="col">Varsayılan Fiyat</th>
+                  <th scope="col">Açıklama</th>
+                </tr>
+              </thead>
+              <tbody id="room-types-body">
+                <tr><td colspan="6" class="table-state">Yükleniyor...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <div id="manager-room-forms" class="grid-two" hidden>
+          <article class="card">
+            <div class="card-header">
+              <h2>Yeni Oda Türü Ekle</h2>
+            </div>
+            <form id="create-room-type-form" class="form-grid" novalidate>
+              <div class="field">
+                <label for="rt-name">Tür adı</label>
+                <input id="rt-name" name="name" type="text" required maxlength="50" placeholder="Örn. Aile Odası">
+              </div>
+              <div class="field">
+                <label for="rt-price">Varsayılan gecelik fiyat (TRY)</label>
+                <input id="rt-price" name="defaultPrice" type="number" step="0.01" min="1" required placeholder="1850">
+              </div>
+              <div class="field">
+                <label for="rt-capacity">Kapasite (kişi)</label>
+                <input id="rt-capacity" name="capacity" type="number" min="1" max="20" required value="2">
+              </div>
+              <div class="field">
+                <label for="rt-beds">Yatak sayısı</label>
+                <input id="rt-beds" name="bedCount" type="number" min="1" max="20" required value="1">
+              </div>
+              <div class="field">
+                <label for="rt-sqm">Metrekare (isteğe bağlı)</label>
+                <input id="rt-sqm" name="squareMeters" type="number" min="1" max="1000" placeholder="28">
+              </div>
+              <div class="field">
+                <label for="rt-desc">Açıklama (isteğe bağlı)</label>
+                <input id="rt-desc" name="description" type="text" maxlength="1000" placeholder="Balkonlu oda">
+              </div>
+              <div class="field-full">
+                <button type="submit" class="btn btn-primary">Oda türü ekle</button>
+              </div>
+            </form>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <h2>Yeni Oda Ekle</h2>
+            </div>
+            <form id="create-room-form" class="form-grid" novalidate>
+              <div class="field">
+                <label for="room-number">Oda numarası</label>
+                <input id="room-number" name="roomNumber" type="text" required maxlength="10" placeholder="Örn. 305">
+              </div>
+              <div class="field">
+                <label for="room-type-select">Oda türü</label>
+                <select id="room-type-select" name="roomTypeId" required></select>
+              </div>
+              <div class="field">
+                <label for="room-floor">Kat</label>
+                <input id="room-floor" name="floor" type="number" min="-5" max="200" required value="1">
+              </div>
+              <div class="field">
+                <label for="room-view">Manzara (isteğe bağlı)</label>
+                <input id="room-view" name="view" type="text" maxlength="50" placeholder="Deniz, Şehir">
+              </div>
+              <div class="field">
+                <label for="room-status-new">Başlangıç durumu</label>
+                <select id="room-status-new" name="status">
+                  <option value="Bos">Boş</option>
+                  <option value="Temizlikte">Temizlikte</option>
+                  <option value="Tadilatta">Tadilatta</option>
+                  <option value="Arizali">Arızalı</option>
+                </select>
+              </div>
+              <div class="field checkbox-field">
+                <input id="room-smoking" name="smokingAllowed" type="checkbox">
+                <label for="room-smoking">Sigara içilebilir</label>
+              </div>
+              <div class="field-full">
+                <button type="submit" class="btn btn-primary">Oda ekle</button>
+              </div>
+            </form>
+          </article>
+        </div>
+      </section>
+
+      <!-- 3. MİSAFİRLER -->
+      <section id="tab-guests" class="tab-panel" aria-labelledby="guests-heading" hidden>
+        <div class="page-header">
+          <div>
+            <h1 id="guests-heading">Misafirler</h1>
+            <p class="muted">Ad, telefon, e-posta veya kimlik bilgisiyle misafir arayın ve yeni kayıt açın.</p>
+          </div>
+          <div class="page-actions">
+            <form id="guest-search-form" class="inline-search" role="search">
+              <label for="guest-search-input" class="sr-only">Misafir ara</label>
+              <input id="guest-search-input" type="search" maxlength="100" placeholder="Ad, soyad, telefon veya e-posta">
+              <button type="submit" class="btn btn-secondary">Ara</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="grid-aside">
+          <article class="card">
+            <div class="card-header">
+              <h2>Misafir Kayıtları</h2>
+              <span class="badge badge-info num" id="badge-guests-count">0</span>
+            </div>
+            <div class="table-scroll" role="region" aria-label="Misafir listesi" tabindex="0">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">ID</th>
+                    <th scope="col">Ad Soyad</th>
+                    <th scope="col">Telefon</th>
+                    <th scope="col">E-posta</th>
+                    <th scope="col">Uyruk</th>
+                    <th scope="col">Durum</th>
+                  </tr>
+                </thead>
+                <tbody id="guests-body">
+                  <tr><td colspan="6" class="table-state">Yükleniyor...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <h2>Yeni Misafir Ekle</h2>
+            </div>
+            <form id="create-guest-form" class="form-stack" novalidate>
+              <div class="field">
+                <label for="guest-first-name">Ad</label>
+                <input id="guest-first-name" name="firstName" type="text" required maxlength="50">
+              </div>
+              <div class="field">
+                <label for="guest-last-name">Soyad</label>
+                <input id="guest-last-name" name="lastName" type="text" required maxlength="50">
+              </div>
+              <div class="field">
+                <label for="guest-phone">Telefon</label>
+                <input id="guest-phone" name="phone" type="tel" required minlength="5" maxlength="20" placeholder="05XX XXX XX XX">
+              </div>
+              <div class="field">
+                <label for="guest-email">E-posta (isteğe bağlı)</label>
+                <input id="guest-email" name="email" type="email" maxlength="100">
+              </div>
+              <div class="field">
+                <label for="guest-national-id">T.C. Kimlik No (isteğe bağlı)</label>
+                <input id="guest-national-id" name="nationalId" type="text" maxlength="11" inputmode="numeric" placeholder="11 haneli rakam">
+              </div>
+              <div class="field">
+                <label for="guest-nationality">Uyruk</label>
+                <input id="guest-nationality" name="nationality" type="text" maxlength="50" value="T.C.">
+              </div>
+              <button type="submit" class="btn btn-primary btn-block">Misafir kaydet</button>
+            </form>
+          </article>
+        </div>
+      </section>
+
+      <!-- 4. REZERVASYONLAR -->
+      <section id="tab-reservations" class="tab-panel" aria-labelledby="reservations-heading" hidden>
+        <div class="page-header">
+          <div>
+            <h1 id="reservations-heading">Rezervasyonlar</h1>
+            <p class="muted">Talepleri onaylayın, yeni rezervasyon oluşturun, check-in veya iptal işlemi yapın.</p>
+          </div>
+          <div class="page-actions">
+            <label for="reservation-filter-status" class="sr-only">Rezervasyon durumu filtresi</label>
+            <select id="reservation-filter-status">
+              <option value="">Tüm durumlar</option>
+              <option value="Onaylandi">Onaylandı</option>
+              <option value="Beklemede">Onay bekliyor</option>
+              <option value="GirisYapildi">Giriş Yapıldı</option>
+              <option value="Tamamlandi">Tamamlandı</option>
+              <option value="Iptal">İptal</option>
+            </select>
+            <button type="button" class="btn btn-secondary" id="btn-refresh-reservations">Yenile</button>
+          </div>
+        </div>
+
+        <div class="grid-two">
+          <article class="card">
+            <div class="card-header">
+              <h2>Müsait Oda Sorgula</h2>
+            </div>
+            <form id="availability-form" class="form-grid" novalidate>
+              <div class="field">
+                <label for="avail-checkin">Giriş tarihi</label>
+                <input id="avail-checkin" name="checkIn" type="date" required>
+              </div>
+              <div class="field">
+                <label for="avail-checkout">Çıkış tarihi</label>
+                <input id="avail-checkout" name="checkOut" type="date" required>
+              </div>
+              <div class="field field-full">
+                <label for="avail-room-type">Oda türü</label>
+                <select id="avail-room-type" name="roomTypeId" required></select>
+              </div>
+              <div class="field-full">
+                <button type="submit" class="btn btn-secondary">Müsait odaları listele</button>
+              </div>
+            </form>
+
+            <div class="table-scroll table-compact" role="region" aria-label="Müsait odalar" tabindex="0">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Oda</th>
+                    <th scope="col">Kat</th>
+                    <th scope="col">Toplam Tutar</th>
+                    <th scope="col">Seç</th>
+                  </tr>
+                </thead>
+                <tbody id="availability-body">
+                  <tr><td colspan="4" class="table-state">Tarih ve oda türü seçip sorgulayın.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <h2>Yeni Rezervasyon Oluştur</h2>
+            </div>
+            <form id="create-reservation-form" class="form-grid" novalidate>
+              <div class="field">
+                <label for="res-guest-select">Misafir</label>
+                <select id="res-guest-select" name="guestId" required></select>
+              </div>
+              <div class="field">
+                <label for="res-room-select">Oda</label>
+                <select id="res-room-select" name="roomId" required></select>
+              </div>
+              <div class="field">
+                <label for="res-checkin">Giriş tarihi</label>
+                <input id="res-checkin" name="checkIn" type="date" required>
+              </div>
+              <div class="field">
+                <label for="res-checkout">Çıkış tarihi</label>
+                <input id="res-checkout" name="checkOut" type="date" required>
+              </div>
+              <div class="field">
+                <label for="res-adults">Yetişkin</label>
+                <input id="res-adults" name="adults" type="number" min="1" max="20" value="1" required>
+              </div>
+              <div class="field">
+                <label for="res-children">Çocuk</label>
+                <input id="res-children" name="children" type="number" min="0" max="20" value="0" required>
+              </div>
+              <div class="field">
+                <label for="res-prepayment">Ön ödeme (TRY)</label>
+                <input id="res-prepayment" name="prepaymentAmount" type="number" min="0" step="0.01" value="0">
+              </div>
+              <div class="field">
+                <label for="res-status">Durum</label>
+                <select id="res-status" name="status">
+                  <option value="Onaylandi">Onaylandı</option>
+                  <option value="Beklemede">Onay bekliyor</option>
+                </select>
+              </div>
+              <div class="field-full">
+                <button type="submit" class="btn btn-primary">Rezervasyon oluştur</button>
+              </div>
+            </form>
+          </article>
+        </div>
+
+        <article class="card">
+          <div class="card-header">
+            <h2>Rezervasyon Listesi</h2>
+            <span class="badge badge-info num" id="badge-reservations-count">0</span>
+          </div>
+          <div class="table-scroll" role="region" aria-label="Rezervasyon listesi" tabindex="0">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Kod</th>
+                  <th scope="col">Misafir</th>
+                  <th scope="col">Oda</th>
+                  <th scope="col">Giriş</th>
+                  <th scope="col">Çıkış</th>
+                  <th scope="col">Tutar</th>
+                  <th scope="col">Durum</th>
+                  <th scope="col">İşlemler</th>
+                </tr>
+              </thead>
+              <tbody id="reservations-body">
+                <tr><td colspan="8" class="table-state">Yükleniyor...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <!-- 5. KONAKLAMA & ÖDEME -->
+      <section id="tab-stays" class="tab-panel" aria-labelledby="stays-heading" hidden>
+        <div class="page-header">
+          <div>
+            <h1 id="stays-heading">Konaklama ve Ödeme</h1>
+            <p class="muted">Aktif konaklamalara ek hizmet ekleyin, ödeme alın veya check-out tamamlayın.</p>
+          </div>
+          <div class="page-actions">
+            <label for="stay-filter-status" class="sr-only">Konaklama durumu</label>
+            <select id="stay-filter-status">
+              <option value="DevamEdiyor">Aktif konaklamalar</option>
+              <option value="">Tümü</option>
+              <option value="Ayrildi">Ayrılanlar</option>
+            </select>
+            <button type="button" class="btn btn-secondary" id="btn-refresh-stays">Yenile</button>
+          </div>
+        </div>
+
+        <article class="card">
+          <div class="card-header">
+            <h2>Konaklamalar</h2>
+            <span class="badge badge-info num" id="badge-stays-count">0</span>
+          </div>
+          <div class="table-scroll" role="region" aria-label="Konaklama listesi" tabindex="0">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">ID</th>
+                  <th scope="col">Oda</th>
+                  <th scope="col">Misafir</th>
+                  <th scope="col">Fiili Giriş</th>
+                  <th scope="col">Fiili Çıkış</th>
+                  <th scope="col">Durum</th>
+                  <th scope="col">İşlemler</th>
+                </tr>
+              </thead>
+              <tbody id="stays-body">
+                <tr><td colspan="7" class="table-state">Yükleniyor...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <h2>Son Ödemeler</h2>
+          </div>
+          <div class="table-scroll" role="region" aria-label="Ödeme kayıtları" tabindex="0">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">ID</th>
+                  <th scope="col">Konaklama</th>
+                  <th scope="col">Rezervasyon</th>
+                  <th scope="col">Tutar</th>
+                  <th scope="col">Yöntem</th>
+                  <th scope="col">Durum</th>
+                  <th scope="col">Zaman</th>
+                </tr>
+              </thead>
+              <tbody id="payments-body">
+                <tr><td colspan="7" class="table-state">Yükleniyor...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <!-- 6. RAPORLAR & GEÇMİŞ (Sadece Yönetici) -->
+      <section id="tab-reports" class="tab-panel" aria-labelledby="reports-heading" hidden>
+        <div class="page-header">
+          <div>
+            <h1 id="reports-heading">Raporlar ve İşlem Geçmişi</h1>
+            <p class="muted">Aylık doluluk ve gelir raporu ile veritabanı işlem geçmişi kayıtları.</p>
+          </div>
+        </div>
+
+        <article class="card">
+          <div class="card-header">
+            <h2>Aylık Doluluk ve Gelir Raporu</h2>
+            <form id="monthly-report-form" class="inline-filters" novalidate>
+              <label for="report-year">Yıl</label>
+              <input id="report-year" name="year" type="number" min="2000" max="2100" required class="input-year num">
+              <label for="report-month">Ay</label>
+              <select id="report-month" name="month" required>
+                <option value="1">Ocak</option>
+                <option value="2">Şubat</option>
+                <option value="3">Mart</option>
+                <option value="4">Nisan</option>
+                <option value="5">Mayıs</option>
+                <option value="6">Haziran</option>
+                <option value="7">Temmuz</option>
+                <option value="8">Ağustos</option>
+                <option value="9">Eylül</option>
+                <option value="10">Ekim</option>
+                <option value="11">Kasım</option>
+                <option value="12">Aralık</option>
+              </select>
+              <button type="submit" class="btn btn-primary btn-sm">Raporu getir</button>
+            </form>
+          </div>
+
+          <div class="kpi-strip" id="monthly-kpi-strip" role="region" aria-label="Aylık rapor özeti">
+            <div class="kpi-card">
+              <span class="kpi-label">Dönem</span>
+              <strong class="kpi-value num" id="rep-month-start">—</strong>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Oda Sayısı</span>
+              <strong class="kpi-value num" id="rep-room-count">—</strong>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Kapasite (Gece)</span>
+              <strong class="kpi-value num" id="rep-capacity-nights">—</strong>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Dolu (Gece)</span>
+              <strong class="kpi-value num" id="rep-occupied-nights">—</strong>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Doluluk Oranı</span>
+              <strong class="kpi-value num" id="rep-occupancy-rate">—</strong>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Toplam Gelir</span>
+              <strong class="kpi-value num" id="rep-revenue">—</strong>
+            </div>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <h2>İşlem Geçmişi (IslemLog)</h2>
+            <form id="audit-filter-form" class="inline-filters" novalidate>
+              <label for="audit-table-filter">Tablo</label>
+              <select id="audit-table-filter" name="table">
+                <option value="">Tümü</option>
+                <option value="Rezervasyon">Rezervasyon</option>
+                <option value="Odeme">Odeme</option>
+              </select>
+              <label for="audit-action-filter">İşlem</label>
+              <select id="audit-action-filter" name="action">
+                <option value="">Tümü</option>
+                <option value="INSERT">INSERT</option>
+                <option value="UPDATE">UPDATE</option>
+                <option value="DELETE">DELETE</option>
+                <option value="LOGIN">LOGIN</option>
+                <option value="LOGOUT">LOGOUT</option>
+              </select>
+              <button type="submit" class="btn btn-secondary btn-sm">Filtrele</button>
+            </form>
+          </div>
+          <div class="table-scroll" role="region" aria-label="İşlem geçmişi tablosu" tabindex="0">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">ID</th>
+                  <th scope="col">Zaman</th>
+                  <th scope="col">Kullanıcı</th>
+                  <th scope="col">Tablo</th>
+                  <th scope="col">İşlem</th>
+                  <th scope="col">Kayıt ID</th>
+                  <th scope="col">Detay</th>
+                </tr>
+              </thead>
+              <tbody id="audit-logs-body">
+                <tr><td colspan="7" class="table-state">Yükleniyor...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <!-- İşlem Modalı (Ek Hizmet / Ödeme / Check-out) -->
+  <dialog id="action-dialog" class="modal" aria-labelledby="dialog-title">
+    <div class="modal-header">
+      <h2 id="dialog-title">İşlem</h2>
+      <button type="button" class="btn btn-secondary btn-sm" id="dialog-close-btn" aria-label="Pencereyi kapat">Kapat</button>
+    </div>
+    <div id="dialog-feedback" class="alert" role="alert" hidden></div>
+    <form id="dialog-form" class="form-stack" novalidate>
+      <div id="dialog-fields" class="form-stack"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" id="dialog-cancel-btn">Vazgeç</button>
+        <button type="submit" class="btn btn-primary" id="dialog-submit-btn">Onayla</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="/panel/app.js"></script>
+</body>
+</html>
