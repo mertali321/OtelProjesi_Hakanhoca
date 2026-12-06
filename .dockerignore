@@ -1,0 +1,11 @@
+node_modules
+.git
+.env
+.env.*
+!.env.example
+coverage
+*.log
+sql
+docs
+teslim
+er_diyagram.png

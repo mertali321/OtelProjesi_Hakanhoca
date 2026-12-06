@@ -1,0 +1,65 @@
+services:
+  db:
+    image: mysql:8.4
+    # Resmî imaj, MYSQL_DATABASE veritabanını SQL dosyalarından önce oluşturur.
+    command:
+      - --log-bin-trust-function-creators=1
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_turkish_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: OtelYonetimDB
+      MYSQL_USER: ${DB_USER:-otel_app}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      DB_SEED_DEMO: ${DB_SEED_DEMO:-0}
+      TZ: Europe/Istanbul
+    volumes:
+      - otel_mysql_data:/var/lib/mysql
+      - ./sql:/opt/otel/sql:ro
+      - ./docker/mysql-init.sh:/docker-entrypoint-initdb.d/10-otel-init.sh:ro
+      - ./docker/mysql-healthcheck.sh:/opt/otel/mysql-healthcheck.sh:ro
+    networks:
+      - hotel
+    healthcheck:
+      test: ["CMD", "sh", "/opt/otel/mysql-healthcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+    restart: unless-stopped
+
+  app:
+    build: .
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3000
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_USER: ${DB_USER:-otel_app}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      DB_NAME: OtelYonetimDB
+      DB_ALLOW_PUBLIC_KEY_RETRIEVAL: "1"
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      ONLINE_BOOKING_ENABLED: ${ONLINE_BOOKING_ENABLED:-0}
+    ports:
+      - "127.0.0.1:${PORT:-3000}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - hotel
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health/live').then(response => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+
+volumes:
+  otel_mysql_data:
+
+networks:
+  hotel:
+    driver: bridge
