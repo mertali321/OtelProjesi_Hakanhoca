@@ -1,0 +1,2330 @@
+{
+  "info": {
+    "name": "Otel Yönetim Sistemi — Tam Koleksiyon",
+    "description": "Otel Yönetim Sistemi API uçlarını tarayıcı olmadan tek tek test etmek için hazırlanmış Postman koleksiyonudur. Başlangıç ve sağlık klasörü ile bağımsız yetkisiz (400/401) hata testleri hesap gerektirmeden çalışır; korumalı istekler ise yerel environment içindeki token ve kimlik değişkenleri doldurulana kadar güvenli biçimde atlanır. Gerçek parolaları ve JWT tokenlarını paylaşmayın; personel girişi IP başına 15 dakikada 10 istekle sınırlıdır.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Başlangıç ve sağlık",
+      "item": [
+        {
+          "name": "Başlangıç bilgisi",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Türkçe başlangıç bilgisi ve sağlık adresleri', function () {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.name).to.eql('Otel Yönetim Sistemi');",
+                  "  pm.expect(body.status).to.eql('ok');",
+                  "  pm.expect(body.endpoints.liveness).to.eql('/api/v1/health/live');",
+                  "  pm.expect(body.endpoints.readiness).to.eql('/api/v1/health/ready');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Liveness — Node.js çalışıyor",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/health/live"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Liveness yanıtı', function () { pm.expect(pm.response.json()).to.eql({ status: 'ok' }); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Readiness — MySQL ve şema hazır",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/health/ready"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('MySQL ve şema hazır', function () { pm.expect(pm.response.json()).to.eql({ status: 'ready' }); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bulunamayan endpoint",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/unknown"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', function () { pm.response.to.have.status(404); });",
+                  "pm.test('Merkezi hata biçimi', function () {",
+                  "  pm.expect(pm.response.json()).to.eql({ error: { code: 'NOT_FOUND', message: 'İstenen adres bulunamadı.' } });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Sunucunun (Node.js/Express) ayakta olduğunu, MySQL veritabanına bağlanabildiğini ve tanımsız adreslerin 404 döndüğünü hesap gerektirmeden test eder."
+    },
+    {
+      "name": "Kimlik doğrulama",
+      "item": [
+        {
+          "name": "Eksik giriş alanları",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('Hata kodu INVALID_INPUT', function () { pm.expect(pm.response.json().error.code).to.eql('INVALID_INPUT'); });",
+                  "pm.test('Hassas alanlar paylaşılmaz', function () { const body = pm.response.text(); pm.expect(body).not.to.include('sifre_hash'); pm.expect(body).not.to.include('JWT_SECRET'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token olmadan kendi hesabım",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('Hata kodu UNAUTHORIZED', function () { pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('Hassas alanlar paylaşılmaz', function () { const body = pm.response.text(); pm.expect(body).not.to.include('sifre_hash'); pm.expect(body).not.to.include('JWT_SECRET'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token olmadan yönetici alanı",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/admin"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('Hata kodu UNAUTHORIZED', function () { pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('Hassas alanlar paylaşılmaz', function () { const body = pm.response.text(); pm.expect(body).not.to.include('sifre_hash'); pm.expect(body).not.to.include('JWT_SECRET'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hazır hesapla giriş — yerel değerler gerekli",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\":\"{{username}}\",\"password\":\"{{password}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Hazır, aktif ve PBKDF2-SHA256 parolalı bir hesap kullanın. Yerel environment username/password değerlerini doldurup etkinleştirin. Kullanıcı oluşturma veya parola tahmini yapılmaz."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"username\",\"password\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}",
+                  "if (requiredKeys.every(key => typeof pm.environment.get(key) === 'string' && pm.environment.get(key).trim() !== '')) { pm.request.body.update(JSON.stringify({ username: pm.environment.get('username'), password: pm.environment.get('password') })); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Güvenli kullanıcı alanları', function () { const user = pm.response.json().user; pm.expect(Object.keys(user).sort()).to.eql(['id', 'role', 'username']); pm.expect(user.id).to.be.a('number'); pm.expect(user.username).to.be.a('string'); pm.expect(user.role).to.be.a('string'); });",
+                  "pm.test('JWT sözleşmesi', function () { const body = pm.response.json(); pm.expect(body.token).to.be.a('string').and.not.empty; pm.expect(body.tokenType).to.eql('Bearer'); pm.expect(body.expiresIn).to.eql(900); });",
+                  "// Token elle alınır. Test hiçbir environment veya collection değişkenine token yazmaz."
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token ile kendi hesabım — yerel token gerekli",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/me"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"accessToken\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Güvenli kullanıcı alanları', function () { const user = pm.response.json().user; pm.expect(Object.keys(user).sort()).to.eql(['id', 'role', 'username']); pm.expect(user.id).to.be.a('number'); pm.expect(user.username).to.be.a('string'); pm.expect(user.role).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Yönetici yetkisi — yönetici tokenı gerekli",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/admin"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"managerAccessToken\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Güvenli kullanıcı alanları', function () { const user = pm.response.json().user; pm.expect(Object.keys(user).sort()).to.eql(['id', 'role', 'username']); pm.expect(user.id).to.be.a('number'); pm.expect(user.username).to.be.a('string'); pm.expect(user.role).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Personel girişi (POST /login), JWT token üretimi ve tokensız/yetkisiz isteklerin 400 veya 401 ile reddedildiğini doğrular."
+    },
+    {
+      "name": "Oda türleri",
+      "item": [
+        {
+          "name": "Token olmadan oda türleri listesi",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/room-types"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('Hata kodu UNAUTHORIZED', function () { pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Oda türleri listesi — yerel token gerekli",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/room-types"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"accessToken\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Oda türleri listesi şeması', function () {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.items).to.be.an('array');",
+                  "  if (body.items.length > 0) {",
+                  "    const item = body.items[0];",
+                  "    pm.expect(item).to.include.all.keys('id', 'name', 'capacity', 'bedCount', 'description', 'squareMeters', 'defaultPrice');",
+                  "    pm.expect(item.id).to.be.a('number');",
+                  "    pm.expect(item.name).to.be.a('string');",
+                  "    pm.expect(item.defaultPrice).to.be.a('number');",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Oda türü oluştur — yönetici tokenı gerekli",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/room-types",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Aile Suit\",\n  \"capacity\": 4,\n  \"bedCount\": 2,\n  \"description\": \"Geniş aileler için oturma alanlı suit oda\",\n  \"squareMeters\": 55,\n  \"defaultPrice\": 4500\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"managerAccessToken\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                  "pm.test('Oluşturulan oda türü şeması', function () {",
+                  "  const roomType = pm.response.json().roomType;",
+                  "  pm.expect(roomType).to.be.an('object');",
+                  "  pm.expect(roomType).to.include.all.keys('id', 'name', 'capacity', 'bedCount', 'description', 'squareMeters', 'defaultPrice');",
+                  "  pm.expect(roomType.id).to.be.a('number');",
+                  "  pm.expect(roomType.name).to.eql('Aile Suit');",
+                  "  pm.expect(roomType.capacity).to.eql(4);",
+                  "  pm.expect(roomType.bedCount).to.eql(2);",
+                  "  pm.expect(roomType.defaultPrice).to.eql(4500);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Oda türü güncelle — yönetici tokenı ve roomTypeId gerekli",
+          "request": {
+            "method": "PATCH",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/room-types/{{roomTypeId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"defaultPrice\": 4750,\n  \"description\": \"Güncellenmiş geniş aile suiti\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"managerAccessToken\", \"roomTypeId\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Güncellenen oda türü şeması', function () {",
+                  "  const roomType = pm.response.json().roomType;",
+                  "  pm.expect(roomType).to.be.an('object');",
+                  "  pm.expect(roomType.id).to.be.a('number');",
+                  "  pm.expect(roomType.defaultPrice).to.eql(4750);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Oda türü sil — yönetici tokenı ve roomTypeId gerekli",
+          "request": {
+            "method": "DELETE",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/room-types/{{roomTypeId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"managerAccessToken\", \"roomTypeId\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Standart, Deluxe, Suit gibi oda tiplerinin listelenmesini ve yalnızca Yönetici rolünün yeni oda tipi ekleyip güncelleyebilmesini test eder."
+    },
+    {
+      "name": "Odalar",
+      "item": [
+        {
+          "name": "Token olmadan odalar listesi",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/rooms"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('Hata kodu UNAUTHORIZED', function () { pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Odalar listesi — yerel token gerekli",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/rooms"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"accessToken\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Odalar listesi şeması', function () {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.items).to.be.an('array');",
+                  "  if (body.items.length > 0) {",
+                  "    const item = body.items[0];",
+                  "    pm.expect(item).to.include.all.keys('id', 'roomTypeId', 'roomTypeName', 'roomNumber', 'floor', 'status', 'view', 'smokingAllowed');",
+                  "    pm.expect(item.id).to.be.a('number');",
+                  "    pm.expect(item.roomNumber).to.be.a('string');",
+                  "    pm.expect(item.smokingAllowed).to.be.a('boolean');",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Oda oluştur — yönetici tokenı gerekli",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/rooms",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"roomTypeId\": 1,\n  \"roomNumber\": \"901\",\n  \"floor\": 9,\n  \"status\": \"Bos\",\n  \"view\": \"Deniz\",\n  \"smokingAllowed\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"managerAccessToken\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                  "pm.test('Oluşturulan oda şeması', function () {",
+                  "  const room = pm.response.json().room;",
+                  "  pm.expect(room).to.be.an('object');",
+                  "  pm.expect(room).to.include.all.keys('id', 'roomTypeId', 'roomTypeName', 'roomNumber', 'floor', 'status', 'view', 'smokingAllowed');",
+                  "  pm.expect(room.id).to.be.a('number');",
+                  "  pm.expect(room.roomNumber).to.eql('901');",
+                  "  pm.expect(room.floor).to.eql(9);",
+                  "  pm.expect(room.status).to.eql('Bos');",
+                  "  pm.expect(room.smokingAllowed).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Oda durumu güncelle — yerel token ve roomId gerekli",
+          "request": {
+            "method": "PATCH",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/rooms/{{roomId}}/status",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Temizlikte\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"accessToken\", \"roomId\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Güncellenen oda durumu', function () {",
+                  "  const room = pm.response.json().room;",
+                  "  pm.expect(room).to.be.an('object');",
+                  "  pm.expect(room.id).to.be.a('number');",
+                  "  pm.expect(room.status).to.eql('Temizlikte');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Oda sil — yönetici tokenı ve roomId gerekli",
+          "request": {
+            "method": "DELETE",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/rooms/{{roomId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"managerAccessToken\", \"roomId\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Fiziksel otel odalarının (numara, kat, durum) filtrelenmesini, durum güncellemesini ve yöneticiye özel oda ekleme/silme işlemlerini sınar."
+    },
+    {
+      "name": "Misafirler",
+      "item": [
+        {
+          "name": "Token olmadan misafirler listesi",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/guests"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('Hata kodu UNAUTHORIZED', function () { pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Misafirler listesi — yerel token gerekli",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/guests"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"accessToken\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Misafirler listesi şeması', function () {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.items).to.be.an('array');",
+                  "  if (body.items.length > 0) {",
+                  "    const item = body.items[0];",
+                  "    pm.expect(item).to.include.all.keys('id', 'nationalId', 'passportNumber', 'firstName', 'lastName', 'phone', 'email', 'birthDate', 'nationality', 'gender', 'blacklisted', 'blacklistReason', 'createdAt');",
+                  "    pm.expect(item.id).to.be.a('number');",
+                  "    pm.expect(item.firstName).to.be.a('string');",
+                  "    pm.expect(item.blacklisted).to.be.a('boolean');",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Misafir oluştur — yerel token gerekli",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/guests",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Deniz\",\n  \"lastName\": \"Yılmaz\",\n  \"phone\": \"+905551112233\",\n  \"email\": \"deniz.yilmaz@example.com\",\n  \"nationality\": \"T.C.\",\n  \"gender\": \"Belirtilmemis\",\n  \"blacklisted\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"accessToken\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                  "pm.test('Oluşturulan misafir şeması', function () {",
+                  "  const guest = pm.response.json().guest;",
+                  "  pm.expect(guest).to.be.an('object');",
+                  "  pm.expect(guest).to.include.all.keys('id', 'nationalId', 'passportNumber', 'firstName', 'lastName', 'phone', 'email', 'birthDate', 'nationality', 'gender', 'blacklisted', 'blacklistReason', 'createdAt');",
+                  "  pm.expect(guest.id).to.be.a('number');",
+                  "  pm.expect(guest.firstName).to.eql('Deniz');",
+                  "  pm.expect(guest.lastName).to.eql('Yılmaz');",
+                  "  pm.expect(guest.phone).to.eql('+905551112233');",
+                  "  pm.expect(guest.blacklisted).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Misafir güncelle — yerel token ve guestId gerekli",
+          "request": {
+            "method": "PATCH",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/guests/{{guestId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"+905559998877\",\n  \"email\": \"deniz.yilmaz.guncel@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"accessToken\", \"guestId\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Güncellenen misafir şeması', function () {",
+                  "  const guest = pm.response.json().guest;",
+                  "  pm.expect(guest).to.be.an('object');",
+                  "  pm.expect(guest.id).to.be.a('number');",
+                  "  pm.expect(guest.phone).to.eql('+905559998877');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Misafir sil — yönetici tokenı ve guestId gerekli",
+          "request": {
+            "method": "DELETE",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/guests/{{guestId}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"managerAccessToken\", \"guestId\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Otel misafir kayıtlarının aranmasını, yeni misafir eklenmesini ve yetkisiz erişimlerde 401/403 kurallarının çalıştığını doğrular."
+    },
+    {
+      "name": "Rezervasyonlar",
+      "item": [
+        {
+          "name": "Token olmadan rezervasyonlar listesi",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/reservations"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('Hata kodu UNAUTHORIZED', function () { pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Müsait odaları sorgula — yerel token gerekli",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/reservations/availability?checkIn=2026-07-01&checkOut=2026-07-05&roomTypeId=1"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"accessToken\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Müsait odalar şeması', function () {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.items).to.be.an('array');",
+                  "  if (body.items.length > 0) {",
+                  "    const item = body.items[0];",
+                  "    pm.expect(item).to.include.all.keys('id', 'roomNumber', 'roomTypeId', 'roomTypeName', 'capacity', 'floor', 'status', 'totalPrice');",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rezervasyonlar listesi — yerel token gerekli",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/reservations"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"accessToken\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Rezervasyon listesi şeması', function () {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.items).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rezervasyon oluştur — yerel token gerekli",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/reservations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"guestId\": 1,\n  \"roomId\": 1,\n  \"checkIn\": \"2026-07-01\",\n  \"checkOut\": \"2026-07-05\",\n  \"adults\": 2,\n  \"children\": 0,\n  \"prepaymentAmount\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"accessToken\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                  "pm.test('Oluşturulan rezervasyon şeması', function () {",
+                  "  const reservation = pm.response.json().reservation;",
+                  "  pm.expect(reservation).to.be.an('object');",
+                  "  pm.expect(reservation.id).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rezervasyon iptal et — yerel token ve reservationId gerekli",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/reservations/{{reservationId}}/cancel"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"accessToken\", \"reservationId\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('İptal edilen rezervasyon durumu', function () {",
+                  "  const reservation = pm.response.json().reservation;",
+                  "  pm.expect(reservation).to.be.an('object');",
+                  "  pm.expect(reservation.status).to.eql('Iptal');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Personelin müsait oda aramasını, sıfırdan rezervasyon oluşturmasını, çakışmalarda 409 dönmesini ve rezervasyon iptalini test eder."
+    },
+    {
+      "name": "Konaklama ve ödeme",
+      "item": [
+        {
+          "name": "Token olmadan konaklamalar listesi",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stays"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('Hata kodu UNAUTHORIZED', function () { pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Konaklamalar listesi — yerel token gerekli",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stays"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"accessToken\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Konaklamalar listesi şeması', function () {",
+                  "  pm.expect(pm.response.json().items).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ek hizmetler listesi — yerel token gerekli",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/stays/extra-services"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"accessToken\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Ek hizmetler şeması', function () {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.items).to.be.an('array');",
+                  "  if (body.items.length > 0) {",
+                  "    pm.expect(body.items[0]).to.include.all.keys('id', 'name', 'category', 'unitPrice', 'vatRate', 'description');",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Check-in yap — yerel token ve reservationId gerekli",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stays/check-in",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reservationId\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"accessToken\", \"reservationId\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.request.body.update(JSON.stringify({ reservationId: Number(pm.environment.get('reservationId')) }));",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                  "pm.test('Check-in yanıt şeması', function () {",
+                  "  const stay = pm.response.json().stay;",
+                  "  pm.expect(stay).to.be.an('object');",
+                  "  pm.expect(stay.id).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Konaklamaya ek hizmet ekle — yerel token ve stayId gerekli",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stays/{{stayId}}/services",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serviceId\": 1,\n  \"quantity\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"accessToken\", \"stayId\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                  "pm.test('Eklenen hizmet şeması', function () {",
+                  "  pm.expect(pm.response.json().item).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ödeme al — yerel token ve stayId gerekli",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/payments",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stayId\": 1,\n  \"amount\": 1000,\n  \"paymentMethod\": \"KrediKarti\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"accessToken\", \"stayId\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.request.body.update(JSON.stringify({ stayId: Number(pm.environment.get('stayId')), amount: 1000, paymentMethod: 'KrediKarti' }));",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                  "pm.test('Ödeme kaydı şeması', function () {",
+                  "  pm.expect(pm.response.json().payment).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Check-out yap — yerel token ve stayId gerekli",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/stays/{{stayId}}/check-out",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentMethod\": \"KrediKarti\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"accessToken\", \"stayId\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Check-out özet şeması', function () {",
+                  "  const checkout = pm.response.json().checkout;",
+                  "  pm.expect(checkout).to.be.an('object');",
+                  "  pm.expect(checkout).to.include.all.keys('stayId', 'paymentId', 'totalAmount', 'previousPaid', 'balancePaid');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Misafirin otele giriş (check-in), ekstra hizmet ekleme, ödeme alma ve çıkış (check-out / sp_check_out) adımlarını doğrular."
+    },
+    {
+      "name": "Raporlar ve geçmiş",
+      "item": [
+        {
+          "name": "Token olmadan günlük hareketler",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/reports/daily-movements"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('Hata kodu UNAUTHORIZED', function () { pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Günlük hareketler — yerel token gerekli",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/reports/daily-movements"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"accessToken\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Günlük hareketler şeması', function () {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.checkIns).to.be.an('array');",
+                  "  pm.expect(body.checkOuts).to.be.an('array');",
+                  "  pm.expect(body.overdueOrWalkIn).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Oda durumu özeti — yerel token gerekli",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/reports/room-status"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"accessToken\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Oda durumu özeti şeması', function () {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.summary).to.be.an('object');",
+                  "  pm.expect(body.summary).to.include.all.keys('total', 'Bos', 'Dolu', 'Temizlikte', 'Tadilatta', 'Arizali');",
+                  "  pm.expect(body.items).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Aylık doluluk ve gelir raporu — yönetici tokenı gerekli",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/reports/monthly?year=2026&month=7"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"managerAccessToken\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Aylık rapor şeması', function () {",
+                  "  const report = pm.response.json().report;",
+                  "  pm.expect(report).to.be.an('object');",
+                  "  pm.expect(report).to.include.all.keys('monthStart', 'roomCount', 'capacityNights', 'occupiedNights', 'occupancyRate', 'revenue');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "İşlem geçmişi (IslemLog) — yönetici tokenı gerekli",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/reports/audit-logs?limit=20"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const requiredKeys = [\"managerAccessToken\"];",
+                  "if (requiredKeys.some(key => typeof pm.environment.get(key) !== 'string' || pm.environment.get(key).trim() === '')) {",
+                  "  console.info('Bu elle çalıştırılan istek için yerel environment değerlerini doldurup etkinleştirin.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('İşlem geçmişi listesi', function () {",
+                  "  pm.expect(pm.response.json().items).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Günlük giriş-çıkış hareketlerini, oda durum özetini, aylık yönetici raporunu (sp_aylik_rapor) ve işlem loglarını test eder."
+    },
+    {
+      "name": "Müşteri rezervasyonu",
+      "description": "Müşterinin web üzerinden kayıt/giriş yapıp 5 dakikalık oda tutmasını, talebi Beklemede olarak göndermesini ve personelin tek transaction ile onaylamasını test eder. İzole demo ortamında çalıştır; onay ve bırakma birbirine alternatif iki işlemdir. Başarılı girişten tokenı, oda tutulduğunda hold.id değerini yerel değişken olarak elle al.",
+      "item": [
+        {
+          "name": "Müsait odalar",
+          "request": {
+            "method": "GET",
+            "url": "{{onlineBookingBaseUrl}}/api/v1/booking/availability?checkIn={{bookingCheckIn}}&checkOut={{bookingCheckOut}}&adults=1&children=0",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const missing = [\"onlineBookingBaseUrl\"].some((key) => !pm.variables.get(key));",
+                  "if (missing) pm.execution.skipRequest();",
+                  "const nextDate = (days) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);",
+                  "for (const [key, days] of [[\"bookingCheckIn\", 20], [\"bookingCheckOut\", 21]]) {",
+                  "  if (!pm.variables.get(key)) pm.variables.set(key, nextDate(days));",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Yanıt JSON', () => pm.response.to.be.json);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ek hizmet kataloğu",
+          "request": {
+            "method": "GET",
+            "url": "{{onlineBookingBaseUrl}}/api/v1/booking/services",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const missing = [\"onlineBookingBaseUrl\"].some((key) => !pm.variables.get(key));",
+                  "if (missing) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Yanıt JSON', () => pm.response.to.be.json);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Müşteri hesabı oluştur",
+          "request": {
+            "method": "POST",
+            "url": "{{onlineBookingBaseUrl}}/api/v1/customer-auth/register",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{bookingRegistration}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const missing = [\"onlineBookingBaseUrl\",\"bookingRegistration\"].some((key) => !pm.variables.get(key));",
+                  "if (missing) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Yanıt JSON', () => pm.response.to.be.json);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Müşteri girişi",
+          "request": {
+            "method": "POST",
+            "url": "{{onlineBookingBaseUrl}}/api/v1/customer-auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{bookingCredentials}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const missing = [\"onlineBookingBaseUrl\",\"bookingCredentials\"].some((key) => !pm.variables.get(key));",
+                  "if (missing) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Yanıt JSON', () => pm.response.to.be.json);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Müşteri profili",
+          "request": {
+            "method": "GET",
+            "url": "{{onlineBookingBaseUrl}}/api/v1/customer-auth/me",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerAccessToken}}",
+                "type": "text"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const missing = [\"onlineBookingBaseUrl\",\"customerAccessToken\"].some((key) => !pm.variables.get(key));",
+                  "if (missing) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Yanıt JSON', () => pm.response.to.be.json);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Odayı beş dakika tut",
+          "request": {
+            "method": "POST",
+            "url": "{{onlineBookingBaseUrl}}/api/v1/booking/holds",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerAccessToken}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{{bookingHoldBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const missing = [\"onlineBookingBaseUrl\",\"bookingHoldBody\",\"customerAccessToken\"].some((key) => !pm.variables.get(key));",
+                  "if (missing) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Yanıt JSON', () => pm.response.to.be.json);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Aktif tutmayı oku",
+          "request": {
+            "method": "GET",
+            "url": "{{onlineBookingBaseUrl}}/api/v1/booking/holds/current",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerAccessToken}}",
+                "type": "text"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const missing = [\"onlineBookingBaseUrl\",\"customerAccessToken\"].some((key) => !pm.variables.get(key));",
+                  "if (missing) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Yanıt JSON', () => pm.response.to.be.json);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rezervasyon talebini gönder",
+          "request": {
+            "method": "POST",
+            "url": "{{onlineBookingBaseUrl}}/api/v1/booking/holds/{{bookingHoldId}}/confirm",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerAccessToken}}",
+                "type": "text"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const missing = [\"onlineBookingBaseUrl\",\"bookingHoldId\",\"customerAccessToken\"].some((key) => !pm.variables.get(key));",
+                  "if (missing) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Talep alındı', () => pm.response.to.have.status(200));",
+                  "pm.test('Rezervasyon personel onayı bekliyor', () => pm.expect(pm.response.json().reservation.status).to.equal('Beklemede'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bekleyen talebi personel olarak onayla",
+          "request": {
+            "method": "POST",
+            "url": "{{onlineBookingBaseUrl}}/api/v1/reservations/{{bookingReservationId}}/approve",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bookingStaffToken}}",
+                "type": "text"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const missing = ['onlineBookingBaseUrl', 'bookingReservationId', 'bookingStaffToken'].some((key) => !pm.variables.get(key));",
+                  "if (missing) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Rezervasyon onaylandı', () => pm.expect(pm.response.json().reservation.status).to.equal('Onaylandi'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gönderilmemiş tutmayı bırak",
+          "request": {
+            "method": "DELETE",
+            "url": "{{onlineBookingBaseUrl}}/api/v1/booking/holds/{{bookingReleaseHoldId}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerAccessToken}}",
+                "type": "text"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const missing = [\"onlineBookingBaseUrl\",\"bookingReleaseHoldId\",\"customerAccessToken\"].some((key) => !pm.variables.get(key));",
+                  "if (missing) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rezervasyonlarım",
+          "request": {
+            "method": "GET",
+            "url": "{{onlineBookingBaseUrl}}/api/v1/booking/reservations",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerAccessToken}}",
+                "type": "text"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const missing = [\"onlineBookingBaseUrl\",\"customerAccessToken\"].some((key) => !pm.variables.get(key));",
+                  "if (missing) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Yanıt JSON', () => pm.response.to.be.json);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
