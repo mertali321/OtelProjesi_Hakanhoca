@@ -1,80 +1,57 @@
 import { AUDIT_ACTIONS } from '../services/reportService.js';
-import { createAppError } from '../utils/errors.js';
-
-function validationError(message) {
-  return createAppError('VALIDATION_ERROR', message, 400);
-}
-
-function parseIntInRange(rawValue, { min, max, label }) {
-  if (typeof rawValue !== 'string' || !/^-?\d+$/.test(rawValue.trim())) {
-    throw validationError(`${label} ${min} ile ${max} arasında bir tam sayı olmalıdır.`);
-  }
-  const parsed = Number(rawValue.trim());
-  if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) {
-    throw validationError(`${label} ${min} ile ${max} arasında bir tam sayı olmalıdır.`);
-  }
-  return parsed;
-}
+import {
+  parseEnum,
+  parseIntInRange,
+  parsePagination,
+  parseTrimmedString,
+} from '../utils/validators.js';
 
 function validateMonthlyQuery(query = {}) {
   const now = new Date();
   const year = query.year !== undefined && query.year !== ''
-    ? parseIntInRange(String(query.year), { min: 2000, max: 2100, label: 'Yıl (year)' })
+    ? parseIntInRange(String(query.year).trim(), 'Yıl (year)', {
+        min: 2000,
+        max: 2100,
+        allowString: true,
+        message: 'Yıl (year) 2000 ile 2100 arasında bir tam sayı olmalıdır.',
+      })
     : now.getFullYear();
 
   const month = query.month !== undefined && query.month !== ''
-    ? parseIntInRange(String(query.month), { min: 1, max: 12, label: 'Ay (month)' })
+    ? parseIntInRange(String(query.month).trim(), 'Ay (month)', {
+        min: 1,
+        max: 12,
+        allowString: true,
+        message: 'Ay (month) 1 ile 12 arasında bir tam sayı olmalıdır.',
+      })
     : now.getMonth() + 1;
 
   return { year, month };
 }
 
 function validateAuditQuery(query = {}) {
+  const { limit, offset } = parsePagination(query, { allowEmptyString: true });
   const filters = {
     table: undefined,
     action: undefined,
-    limit: 50,
-    offset: 0,
+    limit,
+    offset,
   };
 
   if (query.table !== undefined && query.table !== '') {
-    if (typeof query.table !== 'string') {
-      throw validationError('Tablo filtresi (table) metin olmalıdır.');
-    }
-    const trimmed = query.table.trim();
-    if (trimmed.length < 1 || trimmed.length > 50) {
-      throw validationError('Tablo filtresi (table) 1 ile 50 karakter arasında olmalıdır.');
-    }
-    filters.table = trimmed;
-  }
-
-  if (query.action !== undefined && query.action !== '') {
-    if (typeof query.action !== 'string' || !AUDIT_ACTIONS.includes(query.action.trim())) {
-      throw validationError(
-        `İşlem türü (action) geçerli bir değer olmalıdır (${AUDIT_ACTIONS.join(', ')}).`,
-      );
-    }
-    filters.action = query.action.trim();
-  }
-
-  if (query.limit !== undefined && query.limit !== '') {
-    filters.limit = parseIntInRange(String(query.limit), {
+    filters.table = parseTrimmedString(query.table, 'Tablo filtresi (table)', {
       min: 1,
-      max: 100,
-      label: 'Limit (limit)',
+      max: 50,
+      typeMessage: 'Tablo filtresi (table) metin olmalıdır.',
+      rangeMessage: 'Tablo filtresi (table) 1 ile 50 karakter arasında olmalıdır.',
     });
   }
 
-  if (query.offset !== undefined && query.offset !== '') {
-    const rawOffset = String(query.offset).trim();
-    if (!/^\d+$/.test(rawOffset)) {
-      throw validationError('Offset (offset) 0 veya daha büyük bir tam sayı olmalıdır.');
-    }
-    const offset = Number(rawOffset);
-    if (!Number.isSafeInteger(offset) || offset < 0) {
-      throw validationError('Offset (offset) 0 veya daha büyük bir tam sayı olmalıdır.');
-    }
-    filters.offset = offset;
+  if (query.action !== undefined && query.action !== '') {
+    const actionCandidate = typeof query.action === 'string' ? query.action.trim() : query.action;
+    filters.action = parseEnum(actionCandidate, AUDIT_ACTIONS, 'İşlem türü (action)', {
+      message: `İşlem türü (action) geçerli bir değer olmalıdır (${AUDIT_ACTIONS.join(', ')}).`,
+    });
   }
 
   return filters;
@@ -82,6 +59,10 @@ function validateAuditQuery(query = {}) {
 
 export function createReportController(reportService) {
   return {
+    async todayArrivals(request, response) {
+      response.status(200).json(await reportService.getTodayArrivals());
+    },
+
     async dailyMovements(request, response) {
       const result = await reportService.getDailyMovements();
       response.status(200).json(result);
@@ -101,6 +82,11 @@ export function createReportController(reportService) {
     async auditLogs(request, response) {
       const filters = validateAuditQuery(request.query);
       const result = await reportService.listAuditLogs(filters);
+      response.status(200).json(result);
+    },
+
+    async activeHolds(request, response) {
+      const result = await reportService.getActiveHolds();
       response.status(200).json(result);
     },
   };

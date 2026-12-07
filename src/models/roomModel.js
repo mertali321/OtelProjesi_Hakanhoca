@@ -116,6 +116,22 @@ export function createRoomModel(pool) {
       return result.affectedRows > 0;
     },
 
+    // Amaç: Odanın aktif (henüz çıkışı yapılmamış) bir konaklaması olup olmadığını kontrol etmek.
+    // Tablolar: Konaklama
+    // SQL Kuralları: Parametreli sorgu kullanılır; fiili_cikis_zamani IS NULL ve NULL güvenli eşitlik (<=>) ile durum 'Ayrildi' olmayan kayıtlar sayılır.
+    async hasActiveStay(id) {
+      const [rows] = await pool.execute(
+        `SELECT COUNT(*) AS activeCount
+         FROM Konaklama
+         WHERE oda_id = ?
+           AND fiili_cikis_zamani IS NULL
+           AND NOT (durum <=> 'Ayrildi')`,
+        [id],
+      );
+
+      return Number(rows?.[0]?.activeCount ?? 0) > 0;
+    },
+
     async updateStatus(id, status) {
       const [result] = await pool.execute(
         `UPDATE Oda

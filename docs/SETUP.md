@@ -48,7 +48,13 @@ docker compose -p otel-booking-local up --build -d --wait
 
 Docker, Ubuntu WSL içinde kuruluysa son satır yerine `wsl -d Ubuntu -u root -- env PORT=3003 DB_SEED_DEMO=1 ONLINE_BOOKING_ENABLED=1 docker compose -p otel-booking-local up --build -d --wait` kullan. Müşteri sayfası `/booking/`, personel sayfası `/panel/` ve hazır olma kontrolü `/api/v1/health/ready` adresindedir.
 
-Uygulama özelliği `ONLINE_BOOKING_ENABLED=1` ile açar. Temiz Docker kurulumu `09_online_booking.sql` dosyasını da yükler. Mevcut bir veritabanında önce yedek ve kullanıcı onayı alınır. `09` içinde yeniden oluşturulan `sp_konaklama_hesapla` için `EXECUTE` yetkisi ve `docker/mysql-init.sh` içindeki müşteri akışına ait sınırlı tablo yetkileri uygulanır.
+Uygulama özelliği `ONLINE_BOOKING_ENABLED=1` ile açar. Temiz Docker kurulumu SQL 09 ve 10 şema eklerini yükler. Kampanya örnekleri SQL 11’den, yalnızca ilk kurulumda `DB_SEED_DEMO=1` seçildiğinde yüklenir. Mevcut bir veritabanında geçiş için önce yedek ve kullanıcı onayı alınır. SQL 09 sonrasında `sp_konaklama_hesapla` için `EXECUTE`, heartbeat için `RezervasyonTutma.son_gorulme_zamani` sütununda `UPDATE` dahil, `docker/mysql-init.sh` içindeki sınırlı uygulama izinleri kontrol edilir.
+
+Yeni bir demo konteynerinde `/panel/` giriş ekranında takılmamak için `yonetici` ve `resepsiyon` hesaplarına kendi seçtiğiniz en az 8 karakterli parolayı şu komutla atayın (isteğe bağlı olarak sonuna Compose proje adını ekleyin):
+
+```powershell
+npm run demo:staff-password -- <SeçtiğinParola> otel-booking-local
+```
 
 ## Hazır MySQL ile yerel Node.js
 

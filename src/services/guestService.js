@@ -167,28 +167,34 @@ function validateListQuery(query = {}) {
   return { search, blacklisted, limit, offset };
 }
 
+function optionalField(body, key, fallback = null) {
+  return body[key] !== undefined ? validateField(key, body[key]) : fallback;
+}
+
+function assertGuestFound(result) {
+  if (!result) {
+    throw createAppError('RESOURCE_NOT_FOUND', 'Misafir bulunamadı.', 404);
+  }
+  return result;
+}
+
 function validateCreateBody(body) {
   assertPlainObject(body);
   assertAllowedKeys(body, ALLOWED_BODY_FIELDS, 'Desteklenmeyen alan');
 
-  const blacklisted = body.blacklisted !== undefined
-    ? validateField('blacklisted', body.blacklisted)
-    : false;
-
-  const validatedReason = body.blacklistReason !== undefined
-    ? validateField('blacklistReason', body.blacklistReason)
-    : null;
+  const blacklisted = optionalField(body, 'blacklisted', false);
+  const validatedReason = optionalField(body, 'blacklistReason');
 
   return {
-    nationalId: body.nationalId !== undefined ? validateField('nationalId', body.nationalId) : null,
-    passportNumber: body.passportNumber !== undefined ? validateField('passportNumber', body.passportNumber) : null,
+    nationalId: optionalField(body, 'nationalId'),
+    passportNumber: optionalField(body, 'passportNumber'),
     firstName: validateField('firstName', body.firstName),
     lastName: validateField('lastName', body.lastName),
     phone: validateField('phone', body.phone),
-    email: body.email !== undefined ? validateField('email', body.email) : null,
-    birthDate: body.birthDate !== undefined ? validateField('birthDate', body.birthDate) : null,
-    nationality: body.nationality !== undefined ? validateField('nationality', body.nationality) : 'T.C.',
-    gender: body.gender !== undefined ? validateField('gender', body.gender) : null,
+    email: optionalField(body, 'email'),
+    birthDate: optionalField(body, 'birthDate'),
+    nationality: optionalField(body, 'nationality', 'T.C.'),
+    gender: optionalField(body, 'gender'),
     blacklisted,
     blacklistReason: blacklisted ? validatedReason : null,
   };
@@ -233,11 +239,7 @@ export function createGuestService(model) {
 
     async getGuestById(rawId) {
       const id = parseGuestId(rawId);
-      const row = await model.findById(id);
-      if (!row) {
-        throw createAppError('RESOURCE_NOT_FOUND', 'Misafir bulunamadı.', 404);
-      }
-      return formatGuest(row);
+      return formatGuest(assertGuestFound(await model.findById(id)));
     },
 
     async createGuest(body) {
@@ -249,11 +251,7 @@ export function createGuestService(model) {
     async updateGuest(rawId, body) {
       const id = parseGuestId(rawId);
       const updates = validateUpdateBody(body);
-      const updated = await model.update(id, updates);
-      if (!updated) {
-        throw createAppError('RESOURCE_NOT_FOUND', 'Misafir bulunamadı.', 404);
-      }
-      return formatGuest(updated);
+      return formatGuest(assertGuestFound(await model.update(id, updates)));
     },
 
     async deleteGuest(rawId) {
@@ -272,9 +270,7 @@ export function createGuestService(model) {
         throw error;
       }
 
-      if (!deleted) {
-        throw createAppError('RESOURCE_NOT_FOUND', 'Misafir bulunamadı.', 404);
-      }
+      assertGuestFound(deleted);
     },
   };
 }

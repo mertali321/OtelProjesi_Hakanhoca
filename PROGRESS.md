@@ -1,5 +1,159 @@
 # Proje ilerlemesi
 
+## 7 Aralık 2026 · 10:00 Gece İyileştirme Turu (Swarm)
+
+- **Müşteri Vitrini Mobil Altbilgi Dokunma Hedefi (`public/booking/booking.css`):** `@media (max-width: 720px)` altında `.footer-links a` için `min-height: 44px; display: inline-flex; align-items: center; padding: 8px 6px;` ve `.footer-links` için `gap: 4px 12px;` eklenerek altbilgi bağlantıları 44 px dokunma hedefine taşındı (DOM ID'leri, JS/API akışı ve CSP uyumu korundu).
+- **`seasonPriceController.js` Sadeleştirmesi (`src/controllers/seasonPriceController.js`):** `validateCreateBody` ve `validateUpdateBody` içindeki tekrarlanan gövde doğrulamaları `assertRequestBody(body)` yardımcısında; `update` ve `remove` uçlarındaki `parsePositiveInt(request.params.id, 'Sezon fiyatı kimliği')` çağrıları `parseSeasonPriceId(request)` yardımcısında tekilleştirildi (133 → 140 satır; 4 katmanlı MVC, hata kodları ve API sözleşmesi birebir korundu).
+- **Doğrulama:** `node --check` **75 JS dosyasında 0 hata**; `npm test` **179 geçti, 0 başarısız, 3 koşullu atlandı** (182 toplam, `2920.5611 ms`). `sql/01`–`sql/09` dosyalarına dokunulmadı (`docs/GECE_IYILESTIRME_GUNLUGU.md` içine 2 yeni SQL/indeks önerisi eklendi). WSL/Docker `3003` rebuild komutu sandbox `Wsl/E_ACCESSDENIED` ve `BypassSandbox` izin reddi nedeniyle çalıştırılamadı (manuel `docker compose ... up --build -d --wait` bekliyor).
+
+## 7 Aralık 2026 · 09:00 Gece İyileştirme Turu (Swarm)
+
+- **Müşteri Geçmişi Kart Vurgusu (`public/booking/booking.css`):** `.history-item` için `140ms ease` kenarlık/arka plan geçişi ve `:hover` / `:focus-within` vurgusu (`border-color: var(--border); background: var(--surface);`) eklendi (`prefers-reduced-motion`, DOM ID'leri, JS/API akışı ve CSP uyumu korundu).
+- **`roomController.js` Sadeleştirmesi (`src/controllers/roomController.js`):** `validateCreateBody` ve `validateUpdateBody` içinde tekrarlanan gövde doğrulaması `assertRequestBody(body)` yardımcısında; 4 uçtaki tekrarlanan `parsePositiveInt(request.params.id, 'Oda kimliği')` çağrıları `parseRoomId(request)` yardımcısında tekilleştirildi (164 → 171 satır; 4 katmanlı MVC, hata kodları ve API sözleşmesi birebir korundu).
+- **Doğrulama:** `node --check` **75 JS dosyasında 0 hata**; `npm test` **179 geçti, 0 başarısız, 3 koşullu atlandı** (182 toplam, `2885.5919 ms`). `sql/01`–`sql/09` dosyalarına dokunulmadı (`docs/GECE_IYILESTIRME_GUNLUGU.md` içine 2 yeni SQL/trigger önerisi eklendi). WSL/Docker `3003` rebuild komutu sandbox `Wsl/E_ACCESSDENIED` ve `BypassSandbox` izin reddi nedeniyle çalıştırılamadı (manuel `docker compose ... up --build -d --wait` bekliyor).
+
+## 7 Aralık 2026 · 08:00 Gece İyileştirme Turu (Swarm)
+
+- **Ortak `.btn` Bağlantı Alt Çizgisi Temizliği (`public/styles.css`):** Önceki `.session-bar a.btn { text-decoration: none; }` kuralı kaldırılıp `text-decoration: none;` doğrudan ortak `.btn` sınıfına taşındı; böylece `/panel/` ve `/panel/rooms/` üzerindeki tüm `<a class="btn ...">` düğmelerindeki varsayılan tarayıcı alt çizgisi kaldırıldı (DOM ID'leri, JS/API akışı ve CSP uyumu korundu).
+- **`roomTypeController.js` Sadeleştirmesi (`src/controllers/roomTypeController.js`):** Tekrarlanan `assertPlainObject` + `assertAllowedKeys` doğrulamaları `assertRequestBody(body)` yardımcısında ve 5 uçtaki tekrarlanan `parsePositiveInt(request.params.id, 'Oda tipi kimliği')` çağrıları `parseRoomTypeId(request)` yardımcısında tekilleştirildi (151 → 155 satır; 4 katmanlı MVC, hata kodları ve API sözleşmesi birebir korundu).
+- **Doğrulama:** `node --check` **75 JS dosyasında 0 hata**; `npm test` **179 geçti, 0 başarısız, 3 koşullu atlandı** (182 toplam, `2887.5707 ms`). `sql/01`–`sql/09` dosyalarına dokunulmadı (`docs/GECE_IYILESTIRME_GUNLUGU.md` içine 2 yeni SQL/trigger/indeks önerisi eklendi). WSL/Docker `3003` rebuild komutu sandbox `Wsl/E_ACCESSDENIED` ve `BypassSandbox` izin reddi nedeniyle çalıştırılamadı (manuel `docker compose ... up --build -d --wait` bekliyor).
+
+## 7 Aralık 2026 · 07:00 Gece İyileştirme Turu (Swarm)
+
+- **Oda Paneli Dahil Ekstralar Seçim Satırı Cilası (`public/rooms/rooms-panel.css`):** `.checkbox-item` satırlarına `min-height: 36px`, iç boşluk, `border-radius`, `transition: background-color var(--transition-fast)`, `:hover` / `:focus-within` arka plan vurgusu, `@media (max-width: 640px)` altında `min-height: 44px` dokunma hedefi ve `prefers-reduced-motion` geçiş kapatması eklendi (DOM ID'leri, JS/API akışı ve CSP uyumu korundu).
+- **`reportModel.js` Sadeleştirmesi (`src/models/reportModel.js`):** `toNullableNumber(value)` yardımcısı eklenerek `mapDailyMovement`, `mapOverdueOrWalkIn`, `mapAuditLog` ve `findTodayArrivals` içindeki 9 tekrarlı boş bırakılabilir sayı dönüşümü tek kalıba indirildi (337 satır; 4 katmanlı MVC, SQL sorguları ve API sözleşmesi birebir korundu).
+- **Doğrulama:** `node --check` **75 JS dosyasında 0 hata**; `npm test` **179 geçti, 0 başarısız, 3 koşullu atlandı** (182 toplam, `2930.9506 ms`). `sql/01`–`sql/09` dosyalarına dokunulmadı (`docs/GECE_IYILESTIRME_GUNLUGU.md` içine 2 yeni SQL/trigger/indeks önerisi eklendi). WSL/Docker `3003` rebuild komutu sandbox `Wsl/E_ACCESSDENIED` ve `BypassSandbox` izin reddi nedeniyle çalıştırılamadı (manuel `docker compose ... up --build -d --wait` bekliyor).
+
+## 7 Aralık 2026 · 06:00 Gece İyileştirme Turu (Swarm)
+
+- **Müşteri Vitrini Satır Odak Geçişi (`public/booking/booking.css`):** `.room-option:hover` ve `.room-option.unavailable:hover` yanına `:focus-within` seçicileri eklendi; `.service-row` için `140ms ease` kenarlık/arka plan geçişi ve `.service-row` / `.service-row.included` için `:hover` + `:focus-within` görsel vurgusu tanımlandı (`prefers-reduced-motion`, DOM ID'leri, JS/API akışı ve CSP uyumu korundu).
+- **`stayController.js` Sadeleştirmesi (`src/controllers/stayController.js`):** 4 tekrarlanan gövde kontrolü `assertRequestBody`, `validateStaysListQuery` ile `validatePaymentsListQuery` tek bir `validateListQuery` yardımcısında ve 3 tekrarlanan kimlik ayrıştırması `parseStayId` içinde birleştirildi (286 → 276 satır, -10 net satır; 4 katmanlı MVC, hata kodları ve API sözleşmesi birebir korundu).
+- **Doğrulama:** `node --check` **75 JS dosyasında 0 hata**; `npm test` **179 geçti, 0 başarısız, 3 koşullu atlandı** (182 toplam, `2917.2041 ms`). `sql/01`–`sql/09` dosyalarına dokunulmadı (`docs/GECE_IYILESTIRME_GUNLUGU.md` içine 2 yeni SQL/trigger/indeks önerisi eklendi). WSL/Docker `3003` rebuild komutu sandbox `Wsl/E_ACCESSDENIED` ve `BypassSandbox` izin reddi nedeniyle çalıştırılamadı (manuel `docker compose ... up --build -d --wait` bekliyor).
+
+## 7 Aralık 2026 · 05:00 Gece İyileştirme Turu (Swarm)
+
+- **Müşteri Vitrini Mobil Dahil Hizmet Izgarası (`public/booking/booking.css`):** `@media (max-width: 720px)` altında `.service-row.included` da `.service-row` ile aynı `grid-template-columns: 68px minmax(0, 1fr)` düzenine alındı ve `.service-row.included .included-badge` alt satıra (`grid-column: 1 / -1; justify-self: start; text-align: left;`) hizalanarak dar ekranda orta açıklama sütununun sıkışması giderildi (DOM ID'leri, JS/API akışı ve masaüstü düzeni korundu).
+- **`roomTypeService.js` Sadeleştirmesi (`src/services/roomTypeService.js`):** Tekrarlanan 5 adet `404` kontrolü `assertRoomTypeFound` ve 2 adet `500` dahil hizmet modeli kontrolü `requireIncludedServiceModel` yardımcılarında birleştirildi (79 → 75 satır, -4 net satır; 4 katmanlı MVC, hata kodları ve API sözleşmesi birebir korundu).
+- **Doğrulama:** `node --check` **75 JS dosyasında 0 hata**; `npm test` **179 geçti, 0 başarısız, 3 koşullu atlandı** (182 toplam, `2909.4197 ms`). `sql/01`–`sql/09` dosyalarına dokunulmadı (`docs/GECE_IYILESTIRME_GUNLUGU.md` içine 2 yeni SQL/indeks/trigger önerisi eklendi). WSL/Docker `3003` rebuild komutu sandbox `Wsl/E_ACCESSDENIED` ve `BypassSandbox` izin reddi nedeniyle çalıştırılamadı (manuel `docker compose ... up --build -d --wait` bekliyor).
+
+## 7 Aralık 2026 · 04:00 Gece İyileştirme Turu (Swarm)
+
+- **Panel Mobil Form, Filtre ve Adisyon Cilası (`public/styles.css`):** `@media (max-width: 640px)` altında `.inline-filters`/`.inline-search` tam genişlik, tüm form `input`/`select` kontrollerine `min-height: 44px`, `.folio-summary` tek sütun ve `.modal-actions` sarılabilir esnek düğme düzeni eklendi (DOM ID'leri, JS/API akışı ve masaüstü düzeni korundu).
+- **`bookingModel.js` Sadeleştirmesi (`src/models/bookingModel.js`):** `roomTypes` içindeki vitrin ve tarihli fiyat/müsaitlik satır dönüşümleri tek bir `mapRoomTypeItem(row, includedByType, { priced = false } = {})` yardımcısında birleştirildi (658 → 645 satır, -13 net satır; 4 katmanlı MVC, SQL sorguları ve API sözleşmesi birebir korundu).
+- **Doğrulama:** `node --check` **75 JS dosyasında 0 hata**; `npm test` **179 geçti, 0 başarısız, 3 koşullu atlandı** (182 toplam, `4149.873 ms`). `sql/01`–`sql/09` dosyalarına dokunulmadı (`docs/GECE_IYILESTIRME_GUNLUGU.md` içine 2 yeni SQL/trigger önerisi eklendi). WSL/Docker `3003` rebuild komutu sandbox `Wsl/E_ACCESSDENIED` ve `BypassSandbox` izin reddi nedeniyle çalıştırılamadı (manuel `docker compose ... up --build -d --wait` bekliyor).
+
+## 7 Aralık 2026 · 03:00 Gece İyileştirme Turu (Swarm)
+
+- **Oda Paneli Kaydırma Payı ve Kart Vurgusu (`public/rooms/rooms-panel.css`):** `html { scroll-behavior: smooth; }`, `#section-rack, #section-pricing, #section-extras` için `scroll-margin-top` (`84px`, mobilde `148px`), `.room-card:hover` / `:focus-within` için yüzey rengi + gölge vurgusu ve `prefers-reduced-motion: reduce` koruması eklendi (mevcut DOM ID'leri ve CSP uyumu korundu).
+- **`seasonPriceModel.js` Sadeleştirmesi (`src/models/seasonPriceModel.js`):** `create` ve `update` içindeki tekrarlanan `OdaTipi` `FOR UPDATE` kilidi ve `SezonFiyati` tarih çakışması kontrolü `ensureRoomTypeAndNoOverlap` yardımcısında birleştirildi (281 → 277 satır, -4 net satır; kilit sırası ve API sözleşmesi birebir korundu).
+- **Doğrulama:** `node --check` **75 JS dosyasında 0 hata**; `npm test` **179 geçti, 0 başarısız, 3 koşullu atlandı** (182 toplam, `4904.6883 ms`). `sql/01`–`sql/09` dosyalarına dokunulmadı (`docs/GECE_IYILESTIRME_GUNLUGU.md` içine 2 yeni SQL/trigger/indeks önerisi eklendi). WSL/Docker `3003` rebuild komutu sandbox `Wsl/E_ACCESSDENIED` ve `BypassSandbox` izin reddi nedeniyle çalıştırılamadı (manuel `docker compose ... up --build -d --wait` bekliyor).
+
+## 6 Aralık 2026 · Ayrı Oda Paneli (`/panel/rooms/`), Fiyat/Sezon Yönetimi, Ekstralar (N–N) ve GPT-6.2 Astra 2 Turlu İnceleme
+
+- **GPT-6.2 Astra ile 2 Turlu Tasarım ve Kod İncelemesi:**
+  - **1. Tur (Tasarım Tartışması):** Canlı `3003`'te bugünü (`2026-12-06`) kapsayan `SezonFiyati` kayıtlarının `fn_oda_tutari` içinde `varsayilan_fiyat`'ı ezdiği tespit edildi; bu nedenle hem `OdaTipi.varsayilan_fiyat` düzenleme hem `SezonFiyati` CRUD, hem `EkHizmet` kataloğu hem `OdaTipiUcretsizHizmet` (N–N) `PUT` tam-küme akışı ve bağımsız `/panel/rooms/` Oda Paneli mimarisinde uzlaşıldı.
+  - **2. Tur (Kod İncelemesi ve Düzeltmeler):** Astra'nın yakaladığı veri kaybı koruması (başarısız `/included-services` GET'inde `[]` yerine `null` + `PUT` kilidi), fiyat ve dahil ekstra kayıtlarının kısmi başarıyı önlemek için ayrı akışlara ayrılması, `includedServiceModel` `FOR SHARE` kilidi + `1452 → 404` eşlemesi, `seasonPriceController` yalnız `TRY` kuralı, form/API doğrulama hizalaması (boş fiyat reddi, tam sayı KDV `0..100` varsayılan `20`, açıklama `255`), yalnız değişen alanları gönderen PATCH, `loadVersion` yenileme yarışı koruması ve `vercel.json` `/rooms/:path*` CSP kuralı uygulandı.
+- **Yeni Backend MVC Katmanı (`src/` + `docker/mysql-init.sh` + `tests/roomCatalogAdmin.test.js`):**
+  - `/api/v1/extra-services` (`extraServiceModel/Service/Controller/Routes`: CRUD + `1451 → 409 CONFLICT`),
+  - `/api/v1/room-types/:id/included-services` (`includedServiceModel` + `roomTypeService/Controller/Routes`: `GET`/`PUT { serviceIds }`, `FOR UPDATE` + `FOR SHARE` tek transaction; mevcut 6 sütunlu `roomTypeModel` sözleşmesi korundu),
+  - `/api/v1/season-prices` (`seasonPriceModel/Service/Controller/Routes`: CRUD + `isActiveToday` + kapalı aralık tarih çakışması `409` + yalnız `TRY`),
+  - `bookingModel.js` kilit sonrası `roomTypeId` kontrolü + `submitRequest` JSDoc düzeltmesi; `docker/mysql-init.sh` ve canlı `3003` `otel_app` için `EkHizmet`, `SezonFiyati` (`INSERT, UPDATE, DELETE`) ve `OdaTipiUcretsizHizmet` (`INSERT, DELETE`) izinleri (`Personel` ve `IslemLog` salt okunur korundu).
+- **Ayrı Oda Paneli ve Ana Panel Düzenleme (`public/rooms/*`, `public/index.html`, `public/app.js`):**
+  - Bağımsız `/panel/rooms/` sayfası (kat bazlı görsel Room Rack, kat/durum/tür filtreleri, güncel sezon/varsayılan fiyat, dahil ücretsiz ekstralar, hızlı durum kaydetme, Yönetici için **Odayı Düzenle**, **Fiyat & Tür Düzenle**, **Dahil Ekstraları Seç**, **Sezon Fiyatları** ve **Ekstralar Kataloğu**).
+  - Ana `/panel/` üst çubuğu ve `#tab-rooms` sekmesine `/panel/rooms/` geçiş bağlantısı ile yönetici **Oda Düzenle**, **Fiyat & Tür Düzenle** ve **Dahil Ekstralar** diyalogları eklendi (mevcut DOM ID'leri korundu, CSP tam uyumlu).
+- **Belgeler & Doğrulama:** `docs/API.md`, `docs/KOD_VE_DB_HARITASI.md` ve `docs/OGRENME_VE_SUNUM_PLANI.md` (1. & 2. Tur Astra düzeltmeleri + 7 yeni sözlü sorusuyla) güncellendi. `node --check` **75 `.js` dosyası 0 hata**, `npm test` **179 geçti, 0 başarısız, 3 koşullu atlandı** (182 toplam), `sql/01`–`09` dokunulmadı, `3003` Docker demosu yeniden derlenip `/panel/rooms/` ve tüm yeni uçlar canlı doğrulandı.
+
+## 6 Aralık 2026 · Kapsamlı Proje Denetimi, Arayüz/Belge Düzeltmeleri, 3003 DB Temizliği ve Öğrenme Planı (Swarm + Carbon Danışman)
+
+- **Arayüz Düzeltmeleri (`public/app.js`, `public/styles.css`, `public/index.html`, `public/booking/booking.js`):**
+  - `public/app.js` içinde tanımsız `.badge-danger` sınıfı `.badge-error` olarak düzeltildi; `loadGuests` varsayılan 50 kayıt sınırında 51. misafiri gizlememesi için `limit=100` ile çağrıldı.
+  - `public/styles.css` içinde `.modal` için `max-height: calc(100dvh - 32px); overflow-y: auto;` taşma koruması ve gölge eklendi; `public/index.html` içinde iki `.kpi-strip` bölgesine klavye kaydırma desteği (`tabindex="0"`) eklendi.
+  - `public/booking/booking.js` içinde opsiyonel `squareMeters` null iken `"null m²"` basılması önlendi; giriş yapılmadan talep özetine geçildiğinde `setAuthMode(false)` ile odağın görünür giriş alanına gitmesi sağlandı.
+- **Belge Uyumu ve Öğrenme Planı (`docs/KOD_VE_DB_HARITASI.md`, `docs/OGRENME_VE_SUNUM_PLANI.md`):**
+  - `docs/KOD_VE_DB_HARITASI.md` içindeki kaldırılmış kademeli kilit (`1 → 2 → 3`, `1 + FLOOR(...)`) anlatımı güncel mutlak 5 dakikalık tek tutma (`allowedViewers = 1`, `idx_tutma_aktif_aralik`, `sql/10` + `sql/11` ayrımı) davranışıyla eşitlendi.
+  - Öğrencinin projeyi hocasına anlatabilmesi için 6 adımlı çalışma sırası, dosya/fonksiyon adresleri, ücretsiz öğrenme kaynakları ve 10 zor sözlü soru rehberiyle `docs/OGRENME_VE_SUNUM_PLANI.md` oluşturuldu.
+- **Canlı 3003 Veritabanı Temizliği (`otel-booking-mxa7v8yg-db-1`):**
+  - 41 adet test/demo/QA misafiri (`51..73, 75..92`: `Demo Test`, `Test Misafir`, `QA Verifier`, `Musterim1-4 Test`, `Vitrin Misafir`) ve bağlı tüm kayıtları, ayrıca çöp personel `Test Yoneticisi` (`personel_id=4`, `qa_booking_manager`) tek transaction içinde temizlendi (`Mert Albayrak` #74 + konaklaması #178 + ödemesi #177, 1–50 arası gerçekçi misafirler ve `admin`/`resepsiyon` hesapları korundu; `Personel` soyadları `Yılmaz`, `Demir`, `Arslan` yapıldı; boşalan 5 test odası `Bos` durumuna çekildi). Sonuç: **51 misafir**, **0** demo/test/örnek/qa/vitrin artığı, **20/20** trigger aktif.
+- **Doğrulama & Carbon Danışman Onayı:**
+  - `node --check` 64 `.js` dosyasında 0 hata; `npm test` **176 geçti, 0 başarısız, 3 koşullu atlandı** (179 toplam, `70.7 sn`); `sql/01`–`09` dokunulmadı; `3003` Docker demosu `--build -d --wait` ile güncellendi ve `/api/v1/health/ready`, `/booking/`, `/panel/` `200` döndü.
+  - **Gemini 4 Carbon (Medium)** bağımsız danışman incelemesi yerel ders demosu ve sözlü savunma için `GO` verdi; sunum öncesi canlı `3003` DB'de eski `vw_secili_odeme_bekleyen_odalar`/`idx_tutma_kademeli_kilit` kalıntısını gidermek için kullanıcı onayıyla güncel idempotent `sql/10` çalıştırılması ve geçici `3015`/`3016`/`empty-1206` konteynerlerinin kapatılması önerildi.
+
+## 6 Aralık 2026 · Bugünkü Girişler ve rezervasyon düzeltmeleri
+
+- Genel Bakış, kayıtlı misafir adını, oda numarasını, rezervasyon kodunu, giriş tarihini ve varsa fiili giriş saatini gösterir. Atanmış odası olan onaylı rezervasyonlar satırdan check-in yapılabilir. Panel işlemden sonra satırı ve saati yeniler.
+- Oda ayırma süresi en fazla beş dakika. Heartbeat süreyi uzatmaz. Personel müsaitliği, müşteri ve rapor sorguları aynı süre ve tarih kurallarını kullanır. Müşteri sonucu doğru şekilde personel onayı bekleyen talep olarak gösterir.
+- SQL 10 şema değişikliği ile UTC tamamlama işlemine sınırlandı. SQL 11 örnek katalog değişikliklerine ayrıldı. SQL 01–09 korundu. Eski şemada çevrimiçi hazır olma denetimi düzeltilip panelin temel özetleri aktif ayırma hatasından ayrıldı.
+- Örnek veri kapalı ikinci bir izole MySQL’de SQL 10 iki kez çalıştırıldı. Özel oda türü, `A101` oda numarası ve katı, hizmet fiyatı ile eski ayırmanın UTC bitiş zamanı korundu. Süresi geçmiş ayırma aktif görünmedi.
+- `npm test`: 176 başarılı, üç koşullu atlama. 3016 izole MySQL 8.4 ortamında temiz kurulum ve eşzamanlı oda ayırma doğrulandı. Edge’de Bugünkü Girişler satırından gerçek API’ye check-in yapıldı. Fiili saat ve mobil düzen doğrulandı.
+- Üç koşullu senaryo ayrı gerçek MySQL koşusunda geçti. Son dört saniyede heartbeat gönderildi. İlk bitiş zamanı korundu, süre geçince ilk müşteri `410` aldı ve ikinci müşteri aynı odayı alabildi. Personel onayı, tek ödeme ve check-in öncesi/sonrası giriş listesi de doğrulandı. Newman personel raporlarında dört istek ve sekiz kontrol geçti.
+- 3003’te yalnız uygulama imajı yenilendi. İki personel hesabına daha önce kullanıcının seçtiği giriş ayarları geri yüklendi. İki rol de güncel giriş raporunda `200` aldı. Mevcut veritabanına SQL geçişi uygulanmadı.
+
+## 6 Aralık 2026 · Gemini değişiklikleri incelemesi
+
+- Güncel çalışma dizini incelendi. Beş dakika sınırı, SQL 10’un mevcut verilere etkisi, eski şemada hazır olma kontrolü ve müşteri ekranındaki ödeme durumu için açık bulgular var. [Bulgular ve test sonuçları](docs/GEMINI_INCELEMESI.md)
+
+## 6 Aralık 2026 · Kampanya, 5 Oda Türü, 10 Ek Hizmet, 5 Dk Kademeli Kilit ve Ödeme Bekleyen Odalar
+
+- **Veritabanı (`sql/10_kampanya_ek_hizmet_ve_kademeli_kilit.sql`):** 5 oda türü (`Standart Akdeniz Taş Oda`, `Deluxe Deniz Manzaralı Oda`, `Kampanyalı Akdeniz Paketi`, `Panoramik Teras Suit`, `Kral Dairesi`) ve tüm oda türlerinde müsait fiziksel odalar (`201`–`209`), 10 zengin ek hizmet (`category`, `description`), `OdaTipiUcretsizHizmet` tablosu (kampanya/üst segment ücretsiz hizmetler `0.00 ₺`), `RezervasyonTutma` (`baslangic_zamani`, `son_gorulme_zamani`, `idx_tutma_kademeli_kilit`) ve `vw_secili_odeme_bekleyen_odalar` görünümü eklendi.
+- **API & Kademeli Kilit (`bookingModel.js`, `roomInventory.js`, `reportModel.js`):**
+  - `GET /api/v1/booking/room-types` ile oda numarası ve oda sayısı müşteriden gizlendi; `campaignBadge` ve `includedServices` döndürüldü.
+  - `POST /api/v1/booking/holds` (`roomTypeId`/`roomId` desteği, ücretsiz hizmetler `0.00 ₺`) ve `POST /api/v1/booking/holds/:id/heartbeat` (20 sn'de bir `son_gorulme_zamani` güncelleme) ile **5 dakikalık kademeli kilit** (`1 + FLOOR(gecen_saniye / 300)` → `1 → 2 → 3 → 4 ...` bakan kişi kotası + siteden ayrıldıkça 45 sn içinde azalma) devreye alındı.
+  - `GET /api/v1/reports/active-holds` (`Yonetici`, `Resepsiyon`) ile `vw_secili_odeme_bekleyen_odalar` görünümü personel paneline bağlandı.
+- **Arayüz & Belgeler:** Müşteri vitrinindeki *"Odayı 5 dk ayır"* ifadesi kaldırılıp doğal ödeme adımına geçildi; personel paneline **Ödeme Bekleyen Odalar** tablosu eklendi; `docs/API.md`, `docs/KOD_VE_DB_HARITASI.md`, `PROJECT_HANDOFF.md` ve `PROGRESS.md` güncellendi.
+
+## 6 Aralık 2026 · Yerel demo personel oturumları
+
+- `otel-booking-mxa7v8yg` projesinde yönetici kullanıcı adı `admin` olarak değiştirildi, `resepsiyon` kullanıcı adı korundu. Kullanıcının seçtiği iki parola PBKDF2 hash olarak kaydedildi. Yerel API girişleri sırasıyla `Yonetici` ve `Resepsiyon` döndürdü.
+
+## 6 Aralık 2026 · 10:00 Gece İyileştirme Turu (Swarm)
+
+- **Personel Tablosu Klavye Odağı (`public/styles.css`):** `tbody tr` kuralına `transition: background-color var(--transition-fast);` (140 ms) ve `tbody tr:hover` yanına `tbody tr:focus-within` satır vurgusu eklendi (`prefers-reduced-motion` koruması mevcut); tüm DOM ID'leri ve CSP uyumluluğu korundu.
+- **`guestService.js` Sadeleştirmesi (`src/services/guestService.js`):** `validateCreateBody` içindeki 8 opsiyonel alan kontrolü `optionalField` yardımcısında, `getGuestById`/`updateGuest`/`deleteGuest` içindeki 3 adet 404 kontrolü `assertGuestFound` yardımcısında birleştirildi (280 → 276 satır, -4 net satır; 4 katmanlı MVC ve sözleşmeler korundu).
+- **Doğrulama:** `node --check` **64 JS dosyasında 0 hata**; `npm test` **163 geçti, 0 başarısız, 3 koşullu atlandı** (166 toplam, `5788.2506 ms`). `sql/01`–`sql/09` dosyalarına dokunulmadı (`docs/GECE_IYILESTIRME_GUNLUGU.md` içine 2 yeni SQL/trigger/indeks önerisi eklendi). WSL/Docker `3003` rebuild komutu sandbox `Wsl/E_ACCESSDENIED` ve `BypassSandbox` izin reddi nedeniyle çalıştırılamadı (manuel `docker compose ... up --build -d --wait` bekliyor).
+
+## 6 Aralık 2026 · 09:00 Gece İyileştirme Turu (Swarm)
+
+- **Müşteri Vitrini Kart Etkileşimi (`public/booking/booking.css`):** `.showcase-card` sınıfına `DESIGN.md` uyumlu `140ms ease` geçiş, `:hover` ve `:focus-within` altın kenarlık (`var(--gold)`), hafif yükseltme (`translateY(-2px)`) ve gölge eklendi (`prefers-reduced-motion` koruması mevcut).
+- **`reservationController.js` Sadeleştirmesi (`src/controllers/reservationController.js`):** Tekil alan doğrulayıcıları ve `validateUpdateBody` içindeki 7 ayrı `if (body.X !== undefined)` bloğu `FIELD_VALIDATORS` eşlemesi ve `ALLOWED_UPDATE_FIELDS` döngüsünde birleştirildi; `ALLOWED_CREATE_FIELDS` ortak kümeden türetildi (217 → 197 satır, -20 net satır; 4 katmanlı MVC ve sözleşmeler korundu).
+- **Doğrulama:** `node --check` **64 JS dosyasında 0 hata**; `npm test` **163 geçti, 0 başarısız, 3 koşullu atlandı** (166 toplam, `6307.6485 ms`). `sql/01`–`09` dosyalarına dokunulmadı (`docs/GECE_IYILESTIRME_GUNLUGU.md` içine 2 yeni SQL/indeks önerisi eklendi). WSL/Docker `3003` rebuild komutu sandbox `Wsl/E_ACCESSDENIED` ve `BypassSandbox` izin reddi nedeniyle çalıştırılamadı (manuel `docker compose ... up --build -d --wait` bekliyor).
+
+## 6 Aralık 2026 · 08:00 Gece İyileştirme Turu (Swarm)
+
+- **Müşteri Vitrini Mobil Düğme Hizalaması (`public/booking/booking.css`):** `@media (max-width: 720px)` altında `.search-actions button, .form-stack > button { width: 100%; justify-self: stretch; }` kuralı eklendi; dar mobilde arama ve hesap düğmeleri form genişliğiyle tam hizalandı.
+- **`reservationService.js` Sadeleştirmesi (`src/services/reservationService.js`):** Tekrarlanan `findById` + 404 kontrolleri `loadReservation`, fiyat hesaplama `calculateTotalPriceForRoom` ve güncelleme/hata-eşleme/yeniden-okuma akışı `applyReservationUpdate` yardımcılarında birleştirildi (239 → 196 satır, -43 net satır; 4 katmanlı MVC ve sözleşmeler korundu).
+- **Doğrulama:** `node --check` **63 JS dosyasında 0 hata**; `npm test` **163 geçti, 0 başarısız, 3 koşullu atlandı** (166 toplam, `6956.5744 ms`). `sql/01`–`09` dosyalarına dokunulmadı (`docs/GECE_IYILESTIRME_GUNLUGU.md` içine 2 yeni SQL/trigger önerisi eklendi). WSL/Docker `3003` rebuild komutu sandbox `Wsl/E_ACCESSDENIED` ve `BypassSandbox` izin reddi nedeniyle çalıştırılamadı (manuel `docker compose ... up --build -d --wait` bekliyor).
+
+## 6 Aralık 2026 · 07:00 Gece İyileştirme Turu (Swarm)
+
+- **Müşteri Vitrini Kaydırma & Odak Cilası (`public/booking/booking.css`):** `html { scroll-behavior: smooth; }` (azaltılmış hareket koruması korunarak) ile `#search-heading`, `#account-heading`, `#odalar-vitrin`, `#hizmetler-vitrin`, `#hold-heading` ve `#receipt-heading` için masaüstünde `scroll-margin-top: 88px`, `@media (max-width: 720px)` mobilde `136px` eklendi; yapışkan üst çubuğun başlıkları/odak hedeflerini örtmesi önlendi.
+- **`stayService.js` Sadeleştirmesi (`src/services/stayService.js`):** `mapCheckInError`, `mapCheckOutError`, `mapPaymentError` ve `addStayService` catch bloğu `CHECK_IN_ERROR_MAP` ve tek bir `mapStayDatabaseError` yardımcısında birleştirildi (234 → 196 satır, -38 net satır; hata kodları ve mesajlar birebir korundu).
+- **Doğrulama:** `node --check` **63 JS dosyasında 0 hata**; `npm test` **163 geçti, 0 başarısız, 3 koşullu atlandı** (166 toplam, `7050.3319 ms`). WSL/Docker `3003` rebuild komutu sandbox `Wsl/E_ACCESSDENIED` ve gece oturumunda sandbox dışı izin reddi nedeniyle çalıştırılamadı (manuel `docker compose ... up --build -d --wait` bekliyor).
+
+## 6 Aralık 2026 · 06:00 Gece İyileştirme Turu (Swarm)
+
+- **Personel Paneli Mobil Cila (`public/styles.css`):** `@media (max-width: 640px)` altında `.nav-tab`, `.btn` ve `.btn-sm` öğelerine `min-height: 44px` dokunma yüksekliği verildi (`.nav-tab` dolgu `8px 10px`), `.session-bar` için `width: 100%; flex-wrap: wrap;` eklenerek dar ekranda taşma önlendi.
+- **`roomService.js` Sadeleştirmesi (`src/services/roomService.js`):** Tekrarlayan `findById` + 404, aktif konaklama `Bos` engeli ve `!updated` / `!deleted` kontrolleri `loadRoom`, `ensureCanMarkVacant` ve `assertRoomFound` yerel yardımcılarında birleştirildi (-12 net satır).
+- **Doğrulama:** `node --check` **63 JS dosyasında 0 hata**; `npm test` **163 geçti, 0 başarısız, 3 koşullu atlandı** (166 toplam, `8.1 s`). WSL/Docker `3003` rebuild komutu sandbox `Wsl/E_ACCESSDENIED` ve gece oturumunda sandbox dışı izin reddi nedeniyle çalıştırılamadı (manuel `docker compose ... up --build -d --wait` bekliyor).
+
+## 6 Aralık 2026 · 05:00 Gece İyileştirme Turu (Swarm)
+
+- **Müşteri Geçmişi Durum Rozetleri (`public/booking/booking.css`, `public/booking/booking.js`):** `Rezervasyonlarım` kartlarında düz gri durum metni yerine `DESIGN.md` renk çiftlerini kullanan `.status-badge` rozetleri (`.status-success`, `.status-warning`, `.status-error`, `.status-info`) ve düzenli sağ hizalama (`.history-side`) eklendi.
+- **Bearer Kimlik Doğrulama Tekilleştirmesi (`src/middlewares/auth.js`, `src/routes/customerAuthRoutes.js`, `src/routes/bookingRoutes.js`):** `createAuthenticate` içine opsiyonel `property`, `createMissingError` ve `cacheControlNoStore` seçenekleri eklenerek müşteri kimlik doğrulamasındaki tekrarlayan Bearer ayrıştırma/hata bloğu kaldırıldı; `bookingRoutes.js` içindeki satır içi `Cache-Control: no-store` yerine ortak `noStore` kullanıldı.
+- **Doğrulama:** `node --check` 63 JS dosyasında 0 hata; `npm test` **163 geçti, 0 başarısız, 3 koşullu atlandı** (166 toplam, `7.3 s`). WSL/Docker 3003 yeniden derlemesi sandbox `Wsl/E_ACCESSDENIED` ve gece oturumunda sandbox dışı izin verilmemesi nedeniyle çalıştırılamadı (manuel `docker compose ... up --build -d --wait` bekliyor).
+
+## 6 Aralık 2026 · 04:00 Gece İyileştirme Turu (Swarm)
+
+- **Müşteri Vitrini Erişilebilirlik & Mobil Cila (`public/booking/booking.css`, `public/booking/index.html`):** `--gold-text` rengi `#8A6A32` → `#755723` tonuna çekilerek WCAG AA kontrastı sağlandı; 390px mobilde `.site-nav a` ve `.panel-link` öğelerine 44px dokunma yüksekliği verildi; `#selection` ve `#estimate` alanlarına `aria-live="polite"` eklendi.
+- **Controller Doğrulayıcı Sadeleştirmesi (`src/controllers/reportController.js`):** Yerel `validationError`, `parseIntInRange` ve tekrarlı `audit` filtre doğrulamaları kaldırılarak mevcut `src/utils/validators.js` yardımcılarına (`parseIntInRange`, `parsePagination`, `parseTrimmedString`, `parseEnum`) geçildi (80 → 57 satır).
+- **Doğrulama:** `node --check` 63 JS dosyasında 0 hata; `npm test` **163 geçti, 0 başarısız, 3 koşullu atlandı** (166 toplam, `9.4 s`). WSL/Docker 3003 yeniden derlemesi sandbox `Wsl/E_ACCESSDENIED` nedeniyle bu turda çalıştırılamadı (manuel `docker compose ... up --build -d --wait` bekliyor).
+
+## 6 Aralık 2026 · Eksik Giderme ve Kod İnceltme (3 Dalgalı Neon/Hydrogen Swarm)
+
+- **Canlı Hatalar ve Müşteri İptali:** Personel panelindeki `checkInTime`/`checkOutTime` saat görünmeme hatası ve `booking.js` çift event listener hatası giderildi; `/booking/` vitrin `m²`/yatak değerleri veritabanıyla (`22/30/42 m²`) eşitlendi; müşterinin kendi `Beklemede` talebini iptal etmesi (`POST /api/v1/booking/reservations/:id/cancel` + arayüz butonu) eklendi.
+- **Panel Eksikleri + -%31,7 Kod Küçültme:** `public/app.js` ortak DOM yardımcılarıyla **1.605 satırdan 1.097 satıra** düşürüldü; aynı anda **Kapıdan Check-in**, **Konaklama Detay/Adisyon (`GET /api/v1/stays/:id` → `sp_konaklama_tutari`)**, **Misafir Düzenle/Kara Liste**, **Yönetici Oda/Tür/Misafir Silme**, giriş kartında `/booking/` bağlantısı ve çıkışta tam DOM/`sessionEpoch` temizliği eklendi.
+- **Backend Korumaları ve Sadeleştirme:** `token.js` üzerinden personel ve müşteri JWT mantığı tekilleştirildi; `reservationService`/`stayModel` mükerrer sorguları temizlendi; ödeme–konaklama eşleşme doğrulaması, `personel_id` / `ekleyen_personel_id` kaydı, aktif konaklamalı odayı `'Bos'` yapma engeli (`409`), `vercel.json` panel CSP başlıkları ve `npm run demo:staff-password -- <Parola>` aracı eklendi.
+- **Doğrulama:** `npm test` **163 geçti, 0 başarısız, 3 koşullu atlanan** (166 toplam); Docker `3003` (`otel-booking-mxa7v8yg`) rebuild edildi; Newman **13 istek / 29 kontrol (0 fail)**, gerçek MySQL eşzamanlılık testi ve canlı müşteri talep iptali E2E akışı doğrulandı.
+
 ## 6 Aralık 2026 · Görselli Butik Otel Vitrini, MVC Sadeleştirme ve Swarm Teslimi
 
 - **Görselli Otel Web Sitesi (`public/booking/`):** 7 adet yapay zekâ üretimi Akdeniz butik otel görseli (`public/booking/images/*.jpg`) oluşturuldu. `public/booking/index.html`, `booking.css`, `booking.js` **Zeytin & Taş Butik Otel** vitrini olarak baştan tasarlandı; 5 dk oda kilidi, geri sayım, ek hizmet seçimi ve müşteri hesabı akışı korundu. `public/index.html`/`styles.css` (`/panel/`) cilalandı; `src/app.js` `GET /` üzerinde HTML tarayıcıyı `/booking/` adresine yönlendirip API/Newman istemcilerine JSON döndürecek şekilde ayarlandı.

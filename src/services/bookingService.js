@@ -29,7 +29,7 @@ function integer(value, fallback, min, max) {
 export function validateBookingInput(input, { hold = false } = {}) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) invalid('Geçerli bir JSON nesnesi gönderin.');
   const allowed = new Set(hold
-    ? ['roomId', 'checkIn', 'checkOut', 'adults', 'children', 'services']
+    ? ['roomId', 'roomTypeId', 'checkIn', 'checkOut', 'adults', 'children', 'services']
     : ['roomTypeId', 'checkIn', 'checkOut', 'adults', 'children']);
   if (Object.keys(input).some((key) => !allowed.has(key))) invalid('Desteklenmeyen alan gönderildi.');
   if (hold && ['adults', 'children'].some((key) => input[key] !== undefined && typeof input[key] !== 'number')) invalid('Kişi sayıları sayı olmalıdır.');
@@ -42,8 +42,11 @@ export function validateBookingInput(input, { hold = false } = {}) {
     data.roomTypeId = input.roomTypeId === undefined ? null : integer(input.roomTypeId, null, 1, 2147483647);
     return data;
   }
-  if (typeof input.roomId !== 'number') invalid('roomId pozitif bir sayı olmalıdır.');
-  data.roomId = integer(input.roomId, null, 1, 2147483647);
+  if (input.roomId !== undefined && typeof input.roomId !== 'number') invalid('roomId pozitif bir sayı olmalıdır.');
+  if (input.roomTypeId !== undefined && typeof input.roomTypeId !== 'number') invalid('roomTypeId pozitif bir sayı olmalıdır.');
+  data.roomId = input.roomId === undefined ? null : integer(input.roomId, null, 1, 2147483647);
+  data.roomTypeId = input.roomTypeId === undefined ? null : integer(input.roomTypeId, null, 1, 2147483647);
+  if (data.roomId === null && data.roomTypeId === null) invalid('roomId veya roomTypeId belirtilmelidir.');
   const services = input.services ?? [];
   if (!Array.isArray(services) || services.length > 30) invalid('En fazla 30 ek hizmet seçilebilir.');
   const ids = new Set();
@@ -60,9 +63,30 @@ export function validateBookingInput(input, { hold = false } = {}) {
   return data;
 }
 
+export function validateRoomTypesQuery(query) {
+  if (!query || typeof query !== 'object' || Array.isArray(query)) invalid('Geçerli bir sorgu gönderin.');
+  if (query.checkIn !== undefined || query.checkOut !== undefined) {
+    return validateBookingInput(query);
+  }
+  const allowed = new Set(['roomTypeId', 'adults', 'children']);
+  if (Object.keys(query).some((key) => !allowed.has(key))) invalid('Desteklenmeyen alan gönderildi.');
+  return {
+    roomTypeId: query.roomTypeId === undefined ? null : integer(query.roomTypeId, null, 1, 2147483647),
+    checkIn: null,
+    checkOut: null,
+    adults: integer(query.adults, 1, 1, 20),
+    children: integer(query.children, 0, 0, 20),
+  };
+}
+
 export function validateHoldId(id) {
   if (typeof id !== 'string' || !/^[a-f0-9]{32}$/.test(id)) invalid('Rezervasyon tutma kimliği geçersiz.');
   return id;
+}
+
+export function validateReservationId(id) {
+  if (id === undefined) invalid('Rezervasyon kimliği geçersiz.');
+  return integer(id, null, 1, 2147483647);
 }
 
 // DECIMAL değerlerini sent olarak toplamak kayan nokta yuvarlama kaybını önler.
@@ -76,12 +100,15 @@ export function moneyToCents(value) {
 
 export function createBookingService(model) {
   return {
+    roomTypes: (query) => model.roomTypes(validateRoomTypesQuery(query)),
     availability: (query) => model.availability(validateBookingInput(query)),
     services: () => model.services(),
     createHold: (customer, body) => model.createHold(customer, validateBookingInput(body, { hold: true })),
     currentHold: (customer) => model.currentHold(customer),
+    heartbeat: (customer, id) => model.heartbeat(customer, validateHoldId(id)),
     releaseHold: (customer, id) => model.releaseHold(customer, validateHoldId(id)),
     submitRequest: (customer, id) => model.submitRequest(customer, validateHoldId(id)),
     reservations: (customer) => model.reservations(customer),
+    cancelReservation: (customer, id) => model.cancelReservation(customer, validateReservationId(id)),
   };
 }

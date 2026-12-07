@@ -114,7 +114,13 @@ test('an abandoned hold expires without a cancellation request', {
   const remaining = Date.parse(first.data.hold.expiresAt) - Date.now();
   assert.ok(remaining > 280000 && remaining <= 310000, 'A new hold should last five minutes.');
   assert.equal((await request('/booking/holds', { method: 'POST', body, token: nextGuest })).status, 409);
-  await delay(remaining + 1000);
+  // Son anda gelen kalp atışı ilk bitiş saatini uzatmamalı.
+  const expiresAt = Date.parse(first.data.hold.expiresAt);
+  await delay(Math.max(0, expiresAt - Date.now() - 4000));
+  const heartbeat = await request(`/booking/holds/${first.data.hold.id}/heartbeat`, { method: 'POST', token: owner });
+  assert.equal(heartbeat.status, 200, heartbeat.data?.error?.message);
+  assert.equal(heartbeat.data.hold.expiresAt, first.data.hold.expiresAt);
+  await delay(Math.max(0, expiresAt - Date.now() + 1000));
   const expired = await request(`/booking/holds/${first.data.hold.id}/confirm`, { method: 'POST', token: owner });
   assert.equal(expired.status, 410, expired.data?.error?.message);
   assert.deepEqual((await request('/booking/reservations', { token: owner })).data.items, []);
@@ -139,15 +145,30 @@ test('staff rejects pending bookings, respects active holds, and approves paymen
   const service = (await request('/booking/services')).data.items[0];
   const roomType = roomTypes.data?.items?.[0];
   assert.ok(roomType && service, 'Load synthetic room types and services.');
+  const existingRooms = await request('/rooms', { token: staff });
+  assert.equal(existingRooms.status, 200, existingRooms.data?.error?.message);
+  const usedRoomNumbers = new Set((existingRooms.data?.items || []).map((item) => String(item.roomNumber)));
+  const pickNextRoomNumber = () => {
+    for (let num = 401; num <= 999; num += 1) {
+      const candidate = String(num);
+      if (!usedRoomNumbers.has(candidate)) {
+        usedRoomNumbers.add(candidate);
+        return candidate;
+      }
+    }
+    throw new Error('Boş 3 haneli test oda numarası kalmadı.');
+  };
+  const freshRoomNumber = pickNextRoomNumber();
   const freshRoom = await request('/rooms', { method: 'POST', token: staff, body: {
-    roomTypeId: roomType.id, roomNumber: `B${randomBytes(4).toString('hex')}`, floor: 1,
+    roomTypeId: roomType.id, roomNumber: freshRoomNumber, floor: Math.floor(Number(freshRoomNumber) / 100),
   } });
   assert.equal(freshRoom.status, 201, freshRoom.data?.error?.message);
   const checkIn = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Istanbul', dateStyle: 'short' }).format(new Date());
   const checkOut = new Date(Date.parse(checkIn) + 86400000).toISOString().slice(0, 10);
   const body = { roomId: freshRoom.data.room.id, checkIn, checkOut, adults: 1, children: 0 };
+  const raceRoomNumber = pickNextRoomNumber();
   const raceRoom = await request('/rooms', { method: 'POST', token: staff, body: {
-    roomTypeId: roomType.id, roomNumber: `C${randomBytes(4).toString('hex')}`, floor: 1,
+    roomTypeId: roomType.id, roomNumber: raceRoomNumber, floor: Math.floor(Number(raceRoomNumber) / 100),
   } });
   assert.equal(raceRoom.status, 201, raceRoom.data?.error?.message);
   const raceBody = { ...body, roomId: raceRoom.data.room.id };
@@ -241,9 +262,24 @@ test('staff rejects pending bookings, respects active holds, and approves paymen
   assert.equal(customerHistory.status, 200, customerHistory.data?.error?.message);
   assert.equal(customerHistory.data.items.find((item) => item.id === reservationId)?.status, 'Onaylandi');
 
+  const beforeArrival = await request('/reports/today-arrivals', { token: staff });
+  assert.equal(beforeArrival.status, 200, beforeArrival.data?.error?.message);
+  const planned = beforeArrival.data.items.find((item) => item.reservationId === reservationId);
+  assert.ok(planned, 'The approved booking appears in today’s arrivals.');
+  assert.equal(planned.guestFullName, 'Demo Test');
+  assert.equal(planned.roomNumber, freshRoomNumber);
+  assert.equal(planned.plannedArrivalDate, checkIn);
+  assert.equal(planned.actualArrivalTime, null);
+  assert.equal(planned.reservationCode, nextConfirmation.data.reservation.code);
+
   const stay = await request('/stays/check-in', { method: 'POST', token: staff, body: { reservationId } });
   assert.equal(stay.status, 201, stay.data?.error?.message);
   const stayId = stay.data.stay.id;
+  const afterArrival = await request('/reports/today-arrivals', { token: staff });
+  assert.equal(afterArrival.status, 200, afterArrival.data?.error?.message);
+  const arrived = afterArrival.data.items.find((item) => item.reservationId === reservationId);
+  assert.equal(arrived?.stayId, stayId);
+  assert.ok(arrived.actualArrivalTime, 'Check-in records a real arrival time.');
   const duplicate = await request('/stays/check-in', { method: 'POST', token: staff, body: { reservationId } });
   assert.equal(duplicate.status, 409, duplicate.data?.error?.message);
   const detail = await request(`/stays/${stayId}`, { token: staff });

@@ -77,9 +77,17 @@ function validateListQuery(query) {
   return filters;
 }
 
-function validateCreateBody(body) {
+function assertRequestBody(body) {
   assertPlainObject(body, 'İstek gövdesi geçerli bir nesne olmalıdır.');
   assertAllowedKeys(body, ALLOWED_ROOM_FIELDS, 'Geçersiz alan');
+}
+
+function parseRoomId(request) {
+  return parsePositiveInt(request.params.id, 'Oda kimliği');
+}
+
+function validateCreateBody(body) {
+  assertRequestBody(body);
 
   return {
     roomTypeId: FIELD_VALIDATORS.roomTypeId(body.roomTypeId),
@@ -93,8 +101,7 @@ function validateCreateBody(body) {
 }
 
 function validateUpdateBody(body) {
-  assertPlainObject(body, 'İstek gövdesi geçerli bir nesne olmalıdır.');
-  assertAllowedKeys(body, ALLOWED_ROOM_FIELDS, 'Geçersiz alan');
+  assertRequestBody(body);
 
   const updates = {};
   for (const key of ALLOWED_ROOM_FIELDS) {
@@ -130,7 +137,7 @@ export function createRoomController(roomService) {
     },
 
     async getById(request, response) {
-      const id = parsePositiveInt(request.params.id, 'Oda kimliği');
+      const id = parseRoomId(request);
       const result = await roomService.getRoomById(id);
       response.status(200).json(result);
     },
@@ -142,21 +149,21 @@ export function createRoomController(roomService) {
     },
 
     async update(request, response) {
-      const id = parsePositiveInt(request.params.id, 'Oda kimliği');
+      const id = parseRoomId(request);
       const updates = validateUpdateBody(request.body);
       const result = await roomService.updateRoom(id, updates);
       response.status(200).json(result);
     },
 
     async updateStatus(request, response) {
-      const id = parsePositiveInt(request.params.id, 'Oda kimliği');
+      const id = parseRoomId(request);
       const status = validateStatusBody(request.body);
       const result = await roomService.updateRoomStatus(id, status);
       response.status(200).json(result);
     },
 
     async remove(request, response) {
-      const id = parsePositiveInt(request.params.id, 'Oda kimliği');
+      const id = parseRoomId(request);
       await roomService.deleteRoom(id);
       response.status(204).end();
     },

@@ -3,8 +3,8 @@ import { once } from 'node:events';
 import test from 'node:test';
 import { createApp } from '../src/app.js';
 
-async function startServer(t, pool) {
-  const server = createApp({ pool }).listen(0, '127.0.0.1');
+async function startServer(t, pool, options = {}) {
+  const server = createApp({ pool, ...options }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => new Promise((resolve, reject) => {
     server.close((error) => error ? reject(error) : resolve());
@@ -74,6 +74,19 @@ test('readiness accepts an initialized schema with no room types', async (t) => 
 
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { status: 'ready' });
+});
+
+test('online readiness returns 503 when the campaign schema has not been installed', async (t) => {
+  const pool = {
+    async execute(sql) {
+      if (sql.includes('kampanya_etiketi')) throw new Error('Unknown column');
+      return [[], []];
+    },
+  };
+  const baseUrl = await startServer(t, pool, { onlineBookingEnabled: true });
+  const response = await fetch(`${baseUrl}/api/v1/health/ready`);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error.code, 'DB_UNAVAILABLE');
 });
 
 for (const failurePoint of ['connection', 'schema']) {

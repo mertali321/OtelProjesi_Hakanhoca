@@ -1,0 +1,259 @@
+/* Oda, Fiyat ve Ekstra Paneli Ek Stilleri */
+
+html {
+  scroll-behavior: smooth;
+}
+
+#section-rack,
+#section-pricing,
+#section-extras {
+  scroll-margin-top: 84px;
+}
+
+.rooms-topbar-links,
+.rooms-section-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.panel-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+/* Kat Bazlı Oda Panosu (Room Rack) */
+.rack-container {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.floor-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.floor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding-bottom: var(--space-xs);
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.floor-title {
+  font-size: 1rem;
+  font-weight: 650;
+  color: var(--color-text);
+}
+
+.room-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--space-md);
+}
+
+.room-card {
+  background: var(--color-canvas);
+  border: 1px solid var(--color-divider);
+  border-left: 4px solid var(--color-control-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  transition: border-color var(--transition-fast), background-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.room-card:hover,
+.room-card:focus-within {
+  background: var(--color-surface);
+  box-shadow: 0 6px 18px rgba(35, 44, 40, 0.07);
+}
+
+.room-card.tone-success {
+  border-left-color: var(--badge-success-text);
+}
+
+.room-card.tone-info {
+  border-left-color: var(--badge-info-text);
+}
+
+.room-card.tone-warning {
+  border-left-color: var(--badge-warning-text);
+}
+
+.room-card.tone-error {
+  border-left-color: var(--badge-error-text);
+}
+
+.room-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.room-number {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--color-text);
+  line-height: 1.2;
+}
+
+.room-type-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.room-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+}
+
+.room-price-box {
+  background: var(--color-surface);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  font-size: 0.85rem;
+  color: var(--color-text);
+}
+
+.room-price-season {
+  font-weight: 650;
+  color: var(--color-primary);
+}
+
+.room-extras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.badge-neutral {
+  color: var(--color-muted);
+  background: var(--color-surface);
+  border: 1px solid var(--color-divider);
+}
+
+.room-card-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  margin-top: auto;
+  padding-top: var(--space-xs);
+  border-top: 1px solid var(--color-divider);
+}
+
+.room-card-status-row select {
+  flex: 1 1 130px;
+}
+
+.room-card-manager-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+/* Diyalog İçi Ekstralar Checkbox Listesi */
+.checkbox-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.checkbox-fieldset legend {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-text);
+  margin-bottom: 4px;
+}
+
+.checkbox-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: var(--space-sm);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-sm);
+  background: var(--color-canvas);
+}
+
+.checkbox-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 36px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--transition-fast);
+}
+
+.checkbox-item:hover,
+.checkbox-item:focus-within {
+  background: var(--color-surface);
+}
+
+.checkbox-item input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+@media (max-width: 640px) {
+  #section-rack,
+  #section-pricing,
+  #section-extras {
+    scroll-margin-top: 148px;
+  }
+
+  .room-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .rooms-topbar-links,
+  .rooms-section-nav {
+    width: 100%;
+  }
+
+  .rooms-topbar-links a,
+  .rooms-section-nav a {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .checkbox-item {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .room-card,
+  .checkbox-item {
+    transition: none;
+  }
+}

@@ -106,10 +106,10 @@ function mapStaySummary(row) {
   }
 
   return {
-    nights: Number(row.gece_sayisi ?? row.nights ?? 0),
-    roomTotal: Number(row.oda_tutari ?? row.roomTotal ?? 0),
-    serviceTotal: Number(row.hizmet_tutari ?? row.serviceTotal ?? 0),
-    grandTotal: Number(row.toplam_tutar ?? row.grandTotal ?? 0),
+    nights: Number(row.gece_sayisi ?? 0),
+    roomTotal: Number(row.oda_tutari ?? 0),
+    serviceTotal: Number(row.hizmet_tutari ?? 0),
+    grandTotal: Number(row.toplam_tutar ?? 0),
   };
 }
 
@@ -157,15 +157,121 @@ function mapCheckoutResult(row) {
     return null;
   }
 
-  const paymentId = row.odeme_id ?? row.paymentId;
+  return {
+    stayId: Number(row.konaklama_id),
+    paymentId: row.odeme_id === null || row.odeme_id === undefined ? null : Number(row.odeme_id),
+    totalAmount: Number(row.toplam_tutar ?? 0),
+    previousPaid: Number(row.onceki_odeme ?? 0),
+    balancePaid: Number(row.bakiye ?? 0),
+  };
+}
+
+async function resolveCheckInRoomId(connection, { reservationId, roomId }) {
+  if (reservationId === null) {
+    return roomId;
+  }
+
+  const [keys] = await connection.execute(
+    'SELECT oda_id AS roomId FROM Rezervasyon WHERE rezervasyon_id = ?',
+    [reservationId],
+  );
+  if (!keys[0]) {
+    throw createAppError('RESOURCE_NOT_FOUND', 'Rezervasyon bulunamadı.', 404);
+  }
+  return keys[0].roomId;
+}
+
+async function lockAndValidateReservationForCheckIn(
+  connection,
+  { reservationId, expectedRoomId, lockedRoom, onlineBookingEnabled },
+) {
+  const [reservationRows] = await connection.execute(
+    `SELECT
+       rezervasyon_id AS id,
+       misafir_id AS guestId,
+       oda_id AS roomId,
+       durum AS status,
+       DATE_FORMAT(giris_tarihi, '%Y-%m-%d') AS checkIn,
+       DATE_FORMAT(cikis_tarihi, '%Y-%m-%d') AS checkOut,
+       yetiskin_sayisi AS adults,
+       cocuk_sayisi AS children
+     FROM Rezervasyon
+     WHERE rezervasyon_id = ?
+     LIMIT 1
+     FOR UPDATE`,
+    [reservationId],
+  );
+
+  const reservation = reservationRows[0] ?? null;
+  if (!reservation) {
+    const notFoundError = new Error('Rezervasyon bulunamadı.');
+    notFoundError.code = 'RESERVATION_NOT_FOUND';
+    throw notFoundError;
+  }
+
+  if (reservation.roomId === null || reservation.roomId === undefined) {
+    const noRoomError = new Error('Rezervasyona atanmış bir oda bulunamadı.');
+    noRoomError.code = 'RESERVATION_ROOM_MISSING';
+    throw noRoomError;
+  }
+
+  if (reservation.status !== 'Onaylandi') {
+    const invalidStatusError = new Error('Check-in için onaylanmış rezervasyon gerekir.');
+    invalidStatusError.code = 'RESERVATION_INVALID_STATUS';
+    throw invalidStatusError;
+  }
+
+  if (onlineBookingEnabled) {
+    if (Number(reservation.roomId) !== Number(expectedRoomId)) {
+      throw createAppError('CONFLICT', 'Rezervasyon eş zamanlı değiştirildi. Kaydı yeniden yükleyin.', 409);
+    }
+    await assertRoomBookable(connection, {
+      roomId: Number(reservation.roomId),
+      checkIn: reservation.checkIn,
+      checkOut: reservation.checkOut,
+      adults: reservation.adults,
+      children: reservation.children,
+      excludeReservationId: reservationId,
+    }, lockedRoom);
+  }
 
   return {
-    stayId: Number(row.konaklama_id ?? row.stayId),
-    paymentId: paymentId === null || paymentId === undefined ? null : Number(paymentId),
-    totalAmount: Number(row.toplam_tutar ?? row.totalAmount ?? 0),
-    previousPaid: Number(row.onceki_odeme ?? row.previousPaid ?? 0),
-    balancePaid: Number(row.bakiye ?? row.balancePaid ?? 0),
+    guestId: Number(reservation.guestId),
+    roomId: Number(reservation.roomId),
   };
+}
+
+async function assertTodayRoomBookable(connection, { roomId, reservationId, lockedRoom }) {
+  if (reservationId === null && lockedRoom && lockedRoom.status !== 'Bos') {
+    throw createAppError('CONFLICT', 'Doğrudan giriş için oda boş olmalıdır.', 409);
+  }
+
+  const [days] = await connection.execute(
+    `SELECT DATE_FORMAT(CURRENT_DATE, '%Y-%m-%d') AS checkIn,
+       DATE_FORMAT(CURRENT_DATE + INTERVAL 1 DAY, '%Y-%m-%d') AS checkOut`,
+    [],
+  );
+  await assertRoomBookable(connection, {
+    roomId,
+    checkIn: days[0].checkIn,
+    checkOut: days[0].checkOut,
+    adults: 1,
+    children: 0,
+    excludeReservationId: reservationId,
+  }, lockedRoom);
+}
+
+async function copyOnlineServiceSnapshot(connection, { stayId, reservationId }) {
+  // Copy the confirmed service snapshot once, in the stay transaction.
+  // A second check-in is rejected by the locked reservation status.
+  await connection.execute(
+    `INSERT INTO KonaklamaHizmeti (konaklama_id, hizmet_id, adet, birim_fiyat)
+     SELECT ?, h.hizmet_id, h.adet, h.birim_fiyat
+     FROM RezervasyonTutmaHizmeti AS h
+     INNER JOIN RezervasyonTutma AS t ON t.tutma_id = h.tutma_id
+     WHERE t.rezervasyon_id = ?`,
+    [stayId, reservationId],
+  );
 }
 
 function extractFirstProcedureRow(resultSets) {
@@ -349,7 +455,14 @@ export function createStayModel(pool, { onlineBookingEnabled = false } = {}) {
      * Tablolar: Oda (kilitleme/yazma), Rezervasyon (kilitleme/yazma), Konaklama (yazma), RezervasyonTutmaHizmeti (okuma), KonaklamaHizmeti (yazma).
      * SQL Kuralları: `READ COMMITTED` + `FOR UPDATE OF o` ve `FOR UPDATE` kilitleri alır; `konaklama_baglama_insert` trigger'ı ve `uq_konaklama_aktif_oda` tekil indeksiyle aktif oda çakışmasını önler, çevrimiçi hizmet snapshot'ını kopyalar.
      */
-    async checkIn({ reservationId = null, guestId = null, roomId = null, keyCardUid = null, notes = null }) {
+    async checkIn({
+      reservationId = null,
+      guestId = null,
+      roomId = null,
+      keyCardUid = null,
+      notes = null,
+      userId = null,
+    }) {
       const connection = await pool.getConnection();
       let transactionStarted = false;
 
@@ -362,86 +475,31 @@ export function createStayModel(pool, { onlineBookingEnabled = false } = {}) {
 
         let resolvedGuestId = guestId;
         let resolvedRoomId = roomId;
-        let lockedRoom;
+        let lockedRoom = null;
 
         if (onlineBookingEnabled) {
           // Resolve keys first, then lock the room before reservation rows.
-          if (reservationId !== null) {
-            const [keys] = await connection.execute(
-              'SELECT oda_id AS roomId FROM Rezervasyon WHERE rezervasyon_id = ?', [reservationId],
-            );
-            if (!keys[0]) {
-              throw createAppError('RESOURCE_NOT_FOUND', 'Rezervasyon bulunamadı.', 404);
-            }
-            resolvedRoomId = keys[0].roomId;
-          }
+          resolvedRoomId = await resolveCheckInRoomId(connection, { reservationId, roomId });
           lockedRoom = await lockRoom(connection, resolvedRoomId);
         }
 
         if (reservationId !== null) {
-          const [reservationRows] = await connection.execute(
-            `SELECT
-               rezervasyon_id AS id,
-               misafir_id AS guestId,
-               oda_id AS roomId,
-               durum AS status,
-               DATE_FORMAT(giris_tarihi, '%Y-%m-%d') AS checkIn,
-               DATE_FORMAT(cikis_tarihi, '%Y-%m-%d') AS checkOut,
-               yetiskin_sayisi AS adults,
-               cocuk_sayisi AS children
-             FROM Rezervasyon
-             WHERE rezervasyon_id = ?
-             LIMIT 1
-             FOR UPDATE`,
-            [reservationId],
-          );
-
-          const reservation = reservationRows[0] ?? null;
-          if (!reservation) {
-            const notFoundError = new Error('Rezervasyon bulunamadı.');
-            notFoundError.code = 'RESERVATION_NOT_FOUND';
-            throw notFoundError;
-          }
-
-          if (reservation.roomId === null || reservation.roomId === undefined) {
-            const noRoomError = new Error('Rezervasyona atanmış bir oda bulunamadı.');
-            noRoomError.code = 'RESERVATION_ROOM_MISSING';
-            throw noRoomError;
-          }
-
-          if (reservation.status !== 'Onaylandi') {
-            const invalidStatusError = new Error('Check-in için onaylanmış rezervasyon gerekir.');
-            invalidStatusError.code = 'RESERVATION_INVALID_STATUS';
-            throw invalidStatusError;
-          }
-
-          if (onlineBookingEnabled) {
-            if (Number(reservation.roomId) !== Number(resolvedRoomId)) {
-              throw createAppError('CONFLICT', 'Rezervasyon eş zamanlı değiştirildi. Kaydı yeniden yükleyin.', 409);
-            }
-            await assertRoomBookable(connection, {
-              roomId: Number(reservation.roomId), checkIn: reservation.checkIn,
-              checkOut: reservation.checkOut, adults: reservation.adults,
-              children: reservation.children, excludeReservationId: reservationId,
-            }, lockedRoom);
-          }
-
-          resolvedGuestId = Number(reservation.guestId);
-          resolvedRoomId = Number(reservation.roomId);
+          const resolved = await lockAndValidateReservationForCheckIn(connection, {
+            reservationId,
+            expectedRoomId: resolvedRoomId,
+            lockedRoom,
+            onlineBookingEnabled,
+          });
+          resolvedGuestId = resolved.guestId;
+          resolvedRoomId = resolved.roomId;
         }
 
         if (onlineBookingEnabled) {
-          if (reservationId === null && lockedRoom && lockedRoom.status !== 'Bos') {
-            throw createAppError('CONFLICT', 'Doğrudan giriş için oda boş olmalıdır.', 409);
-          }
-          const [days] = await connection.execute(
-            `SELECT DATE_FORMAT(CURRENT_DATE, '%Y-%m-%d') AS checkIn,
-               DATE_FORMAT(CURRENT_DATE + INTERVAL 1 DAY, '%Y-%m-%d') AS checkOut`, [],
-          );
-          await assertRoomBookable(connection, {
-            roomId: resolvedRoomId, checkIn: days[0].checkIn, checkOut: days[0].checkOut,
-            adults: 1, children: 0, excludeReservationId: reservationId,
-          }, lockedRoom);
+          await assertTodayRoomBookable(connection, {
+            roomId: resolvedRoomId,
+            reservationId,
+            lockedRoom,
+          });
         }
 
         const [insertResult] = await connection.execute(
@@ -449,12 +507,13 @@ export function createStayModel(pool, { onlineBookingEnabled = false } = {}) {
              rezervasyon_id,
              misafir_id,
              oda_id,
+             personel_id,
              fiili_giris_zamani,
              kapi_karti_uid,
              durum,
              notlar
-           ) VALUES (?, ?, ?, CURRENT_TIMESTAMP, ?, 'DevamEdiyor', ?)`,
-          [reservationId, resolvedGuestId, resolvedRoomId, keyCardUid, notes],
+           ) VALUES (?, ?, ?, (SELECT personel_id FROM Kullanici WHERE kullanici_id = ?), CURRENT_TIMESTAMP, ?, 'DevamEdiyor', ?)`,
+          [reservationId, resolvedGuestId, resolvedRoomId, userId ?? null, keyCardUid, notes],
         );
 
         await connection.execute(
@@ -466,15 +525,10 @@ export function createStayModel(pool, { onlineBookingEnabled = false } = {}) {
 
         if (reservationId !== null) {
           if (onlineBookingEnabled) {
-            // Copy the confirmed service snapshot once, in the stay transaction.
-            // A second check-in is rejected by the locked reservation status.
-            await connection.execute(
-              `INSERT INTO KonaklamaHizmeti (konaklama_id, hizmet_id, adet, birim_fiyat)
-               SELECT ?, h.hizmet_id, h.adet, h.birim_fiyat
-               FROM RezervasyonTutmaHizmeti AS h
-               INNER JOIN RezervasyonTutma AS t ON t.tutma_id = h.tutma_id
-               WHERE t.rezervasyon_id = ?`, [insertResult.insertId, reservationId],
-            );
+            await copyOnlineServiceSnapshot(connection, {
+              stayId: insertResult.insertId,
+              reservationId,
+            });
           }
           await connection.execute(
             `UPDATE Rezervasyon
@@ -506,11 +560,11 @@ export function createStayModel(pool, { onlineBookingEnabled = false } = {}) {
      * Tablolar: KonaklamaHizmeti (yazma).
      * SQL Kuralları: Parametreli `INSERT` çalıştırır; `toplam_tutar` veritabanı tarafından hesaplanır/doğrulanır.
      */
-    async addStayService({ stayId, serviceId, quantity, unitPrice }) {
+    async addStayService({ stayId, serviceId, quantity, unitPrice, userId = null }) {
       const [result] = await pool.execute(
-        `INSERT INTO KonaklamaHizmeti (konaklama_id, hizmet_id, adet, birim_fiyat)
-         VALUES (?, ?, ?, ?)`,
-        [stayId, serviceId, quantity, unitPrice],
+        `INSERT INTO KonaklamaHizmeti (konaklama_id, hizmet_id, adet, birim_fiyat, ekleyen_personel_id)
+         VALUES (?, ?, ?, ?, (SELECT personel_id FROM Kullanici WHERE kullanici_id = ?))`,
+        [stayId, serviceId, quantity, unitPrice, userId ?? null],
       );
 
       return Number(result.insertId);

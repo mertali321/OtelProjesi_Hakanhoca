@@ -1,17 +1,27 @@
 import { createAppError } from '../utils/errors.js';
 
-export function createRoomTypeService(model) {
+function assertRoomTypeFound(result, message = 'Oda tipi bulunamadı.') {
+  if (!result) {
+    throw createAppError('RESOURCE_NOT_FOUND', message, 404);
+  }
+  return result;
+}
+
+function requireIncludedServiceModel(includedServiceModel) {
+  if (!includedServiceModel) {
+    throw createAppError('INTERNAL_ERROR', 'Dahil hizmet modeli yapılandırılmadı.', 500);
+  }
+  return includedServiceModel;
+}
+
+export function createRoomTypeService(model, includedServiceModel = null) {
   return {
     async listRoomTypes() {
       return model.findAll();
     },
 
     async getRoomTypeById(id) {
-      const roomType = await model.findById(id);
-      if (!roomType) {
-        throw createAppError('RESOURCE_NOT_FOUND', 'Oda tipi bulunamadı.', 404);
-      }
-      return roomType;
+      return assertRoomTypeFound(await model.findById(id));
     },
 
     async createRoomType(data) {
@@ -19,11 +29,10 @@ export function createRoomTypeService(model) {
     },
 
     async updateRoomType(id, fields) {
-      const updated = await model.update(id, fields);
-      if (!updated) {
-        throw createAppError('RESOURCE_NOT_FOUND', 'Güncellenecek oda tipi bulunamadı.', 404);
-      }
-      return updated;
+      return assertRoomTypeFound(
+        await model.update(id, fields),
+        'Güncellenecek oda tipi bulunamadı.',
+      );
     },
 
     async deleteRoomType(id) {
@@ -41,9 +50,26 @@ export function createRoomTypeService(model) {
         throw error;
       }
 
-      if (!deleted) {
-        throw createAppError('RESOURCE_NOT_FOUND', 'Silinecek oda tipi bulunamadı.', 404);
+      assertRoomTypeFound(deleted, 'Silinecek oda tipi bulunamadı.');
+    },
+
+    async getIncludedServices(roomTypeId) {
+      const includedModel = requireIncludedServiceModel(includedServiceModel);
+      return assertRoomTypeFound(await includedModel.findByRoomTypeId(roomTypeId));
+    },
+
+    async replaceIncludedServices(roomTypeId, serviceIds) {
+      const includedModel = requireIncludedServiceModel(includedServiceModel);
+      let result;
+      try {
+        result = await includedModel.replaceForRoomType(roomTypeId, serviceIds);
+      } catch (error) {
+        if (error?.code === 'ER_NO_REFERENCED_ROW_2' || error?.errno === 1452) {
+          throw createAppError('RESOURCE_NOT_FOUND', 'Seçilen ek hizmetlerden biri bulunamadı.', 404);
+        }
+        throw error;
       }
+      return assertRoomTypeFound(result);
     },
   };
 }

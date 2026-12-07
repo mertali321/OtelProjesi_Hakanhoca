@@ -101,6 +101,8 @@ Tüm Hedef 4 uçları `Authorization: Bearer <token>` başlığı gerektirir. Ha
 | POST | `/api/v1/room-types` | `Yonetici` | 201 (`{ roomType }`) |
 | PATCH | `/api/v1/room-types/:id` | `Yonetici` | 200 (`{ roomType }`) |
 | DELETE | `/api/v1/room-types/:id` | `Yonetici` | 204 |
+| GET | `/api/v1/room-types/:id/included-services` | `Yonetici`, `Resepsiyon` | 200 (`{ roomTypeId, serviceIds, items }`) |
+| PUT | `/api/v1/room-types/:id/included-services` | `Yonetici` | 200 (`{ roomTypeId, serviceIds, items }`) |
 
 `POST /api/v1/room-types` örnek gövdesi:
 
@@ -114,6 +116,32 @@ Tüm Hedef 4 uçları `Authorization: Bearer <token>` başlığı gerektirir. Ha
   "defaultPrice": 5500
 }
 ```
+
+#### Oda tipine dahil ücretsiz ek hizmetler (`/api/v1/room-types/:id/included-services`)
+
+`PUT /api/v1/room-types/:id/included-services` isteği `{ "serviceIds": [1, 3] }` gövdesini alır; `serviceIds: []` gönderildiğinde o oda tipine tanımlı tüm ücretsiz hizmet eşleşmeleri temizlenir. İşlem tek transaction içinde `OdaTipi` satırını `FOR UPDATE`, seçilen `EkHizmet` satırlarını `FOR SHARE` ile kilitleyerek `OdaTipiUcretsizHizmet` ara tablosunu atomik olarak günceller. Var olmayan oda tipi veya ek hizmet kimliğinde `404 RESOURCE_NOT_FOUND` döner.
+
+### Ek hizmet kataloğu (`/api/v1/extra-services`)
+
+| Metot | Yol | Rol yetkisi | Başarılı durum |
+|---|---|---|---|
+| GET | `/api/v1/extra-services` | `Yonetici`, `Resepsiyon` | 200 (`{ items }`) |
+| POST | `/api/v1/extra-services` | `Yonetici` | 201 (`{ service }`) |
+| PATCH | `/api/v1/extra-services/:id` | `Yonetici` | 200 (`{ service }`) |
+| DELETE | `/api/v1/extra-services/:id` | `Yonetici` | 204 |
+
+`POST /api/v1/extra-services` gövdesinde `name` ve `unitPrice` zorunludur; `category`, `vatRate` (varsayılan `20`) ve `description` isteğe bağlıdır. Geçmiş konaklama (`KonaklamaHizmeti`) veya rezervasyon tutma (`RezervasyonTutmaHizmeti`) kayıtlarında referanslanan bir ek hizmet silinmek istendiğinde MySQL `1451` (`ER_ROW_IS_REFERENCED_2`) hatası `409 CONFLICT` olarak döner.
+
+### Sezon fiyatları (`/api/v1/season-prices`)
+
+| Metot | Yol | Rol yetkisi | Başarılı durum |
+|---|---|---|---|
+| GET | `/api/v1/season-prices` | `Yonetici`, `Resepsiyon` | 200 (`{ items }`) |
+| POST | `/api/v1/season-prices` | `Yonetici` | 201 (`{ seasonPrice }`) |
+| PATCH | `/api/v1/season-prices/:id` | `Yonetici` | 200 (`{ seasonPrice }`) |
+| DELETE | `/api/v1/season-prices/:id` | `Yonetici` | 204 |
+
+`GET /api/v1/season-prices` isteğe bağlı `?roomTypeId=` filtresini destekler ve her kayıt için `isActiveToday` (`CURRENT_DATE BETWEEN baslangic_tarihi AND bitis_tarihi`) alanını döndürür. Para birimi (`currency`) yalnızca `TRY` olabilir. Aynı oda tipi ve para birimi için mevcut bir sezonla tarih aralığı çakışan (`baslangic_tarihi <= yeni_bitis AND bitis_tarihi >= yeni_baslangic`) `POST` veya `PATCH` istekleri `409 CONFLICT` döner.
 
 ### Odalar (`/api/v1/rooms`)
 
@@ -192,15 +220,25 @@ Bu yollar, `ONLINE_BOOKING_ENABLED=1` ile hazırlanmış veritabanında açılı
 | `POST /api/v1/customer-auth/register` | Müşteri hesabı ve token oluştur | `201` |
 | `POST /api/v1/customer-auth/login` | Müşteri girişi | `200` |
 | `GET /api/v1/customer-auth/me` | Müşteri profili | `200` |
+| `GET /api/v1/booking/room-types` | Vitrin ve tarihli oda türü müsaitliği (`campaignBadge`, `includedServices`) | `200` |
 | `GET /api/v1/booking/availability` | Tarih ve kişi sayısıyla oda ara | `200` |
-| `GET /api/v1/booking/services` | Ek hizmetleri listele | `200` |
-| `POST /api/v1/booking/holds` | Odayı ve fiyatı beş dakika ayır | `201` |
-| `GET /api/v1/booking/holds/current` | Müşterinin aktif ayırmasını getir | `200` |
-| `POST /api/v1/booking/holds/:id/confirm` | Ayırmayı `Beklemede` durumunda talebe dönüştür | `200` |
-| `DELETE /api/v1/booking/holds/:id` | Gönderilmemiş ayırmayı bırak | `204` |
+| `GET /api/v1/booking/services` | 10 zengin ek hizmeti listele (`category`, `description`) | `200` |
+| `POST /api/v1/booking/holds` | Odayı (`roomTypeId` veya `roomId`) en fazla beş dakika tut | `201` |
+| `GET /api/v1/booking/holds/current` | Müşterinin aktif tutma kaydını getir | `200` |
+| `POST /api/v1/booking/holds/:id/heartbeat` | Müşteri sitede kaldıkça 20 sn'de bir `son_gorulme_zamani` güncelle | `200` |
+| `POST /api/v1/booking/holds/:id/confirm` | Tutmayı `Beklemede` durumunda talebe dönüştür | `200` |
+| `DELETE /api/v1/booking/holds/:id` | Gönderilmemiş tutmayı bırak | `204` |
 | `GET /api/v1/booking/reservations` | Müşterinin kendi talepleri ve durumları | `200` |
+| `POST /api/v1/booking/reservations/:id/cancel` | Müşterinin kendi `Beklemede` talebini iptal etmesi | `200` |
 
-Profil, oda ayırma ve geçmiş isteklerinde `Authorization: Bearer <customerAccessToken>` kullanılır. Oda ve ek hizmet araması herkese açıktır. Tarihi çakışan oda ayırması `409`, süresi dolmuş talebi gönderme `410`, başka bir müşteriye ait ayırma `404` döner.
+Profil, oda tutma ve geçmiş isteklerinde `Authorization: Bearer <customerAccessToken>` kullanılır. Oda türü vitrini, müsaitlik ve ek hizmet araması herkese açıktır. Aynı fiziksel odayı çakışan tarihlerle tutma `409`, süresi dolmuş talebi gönderme `410`, başka bir müşteriye ait tutma `404` döner.
+
+### Müşteri vitrini, kampanya ve oda tutma
+
+- **`GET /api/v1/booking/room-types`:** İsteğe bağlı `checkIn`, `checkOut`, `roomTypeId`, `adults`, `children` parametrelerini alır. Müşteriye fiziksel **oda numarası ve boş oda sayısı döndürmez**; yalnızca `available` (`true`/`false` veya tarihsiz vitrinde `null`), `roomPrice`, `campaignBadge` ve `includedServices` (normal fiyatı ve oda tipine özel ücretsiz olduğu bilgisi) alanlarını döndürür.
+- **`GET /api/v1/booking/services`:** `EkHizmet` tablosundaki 10 zengin ek hizmeti `id`, `name`, `category`, `unitPrice` ve `description` alanlarıyla döndürür.
+- **`POST /api/v1/booking/holds`:** Gövdede `roomTypeId` veya `roomId` kabul eder. Oda türüyle arandığında uygun fiziksel oda seçilir. Kampanya hizmetleri `0.00 ₺` (`complimentary: true`) olarak fiyatlanır. Tarayıcı, sunucudan dönen `expiresAt` ile geri sayımı gösterir.
+- **`POST /api/v1/booking/holds/:id/heartbeat`:** Etkin ayırmanın son görülme bilgisini günceller. İlk belirlenen `expiresAt` sabit kalır. Süresi dolmuş ya da bırakılmış ayırmada `410 HOLD_EXPIRED`, talebe dönüşmüş ayırmada `409 CONFLICT` döner.
 
 Postman’de **Müşteri rezervasyonu** klasörünü ve yerel environment dosyasını içe aktar. `onlineBookingBaseUrl` değerini izole demo adresiyle doldur. Önce müşteri girişi, oda arama ve oda ayırma isteklerini sırayla gönder. Yanıtlardan müşteri tokenını, `bookingHoldId` ve `bookingReservationId` değerlerini not et. Personel onayı için aynı ortamda personel hesabının tokenını `bookingStaffToken` alanına gir. Ayırmayı bırakma isteği için `bookingReleaseHoldId` alanında henüz gönderilmemiş bir ayırma kullan.
 
@@ -222,7 +260,14 @@ Postman’de **Müşteri rezervasyonu** klasörünü ve yerel environment dosyas
 | Metot | Yol | Rol yetkisi | Başarılı durum |
 |---|---|---|---|
 | GET | `/api/v1/reports/daily-movements` | `Yonetici`, `Resepsiyon` | 200 (`{ checkIns, checkOuts, overdueOrWalkIn }`) |
+| GET | `/api/v1/reports/today-arrivals` | `Yonetici`, `Resepsiyon` | 200 (`{ items }`) |
 | GET | `/api/v1/reports/room-status` | `Yonetici`, `Resepsiyon` | 200 (`{ summary, items }`) |
+| GET | `/api/v1/reports/active-holds` | `Yonetici`, `Resepsiyon` | 200 (`{ items }`) |
 | GET | `/api/v1/reports/monthly?year&month` | `Yonetici` | 200 (`{ report }`) |
 | GET | `/api/v1/reports/audit-logs` | `Yonetici` | 200 (`{ items }`) |
 | GET | `/panel/` | Tarayıcı (JWT giriş ekranlı) | 200 (`text/html`) |
+| GET | `/panel/rooms/` | Tarayıcı (Oda Panosu, Sezon Fiyatları, Ekstralar & Dahil Hizmetler) | 200 (`text/html`) |
+
+`GET /api/v1/reports/today-arrivals`, otel takvimine göre bugünkü planlı veya gerçekleşen gelişleri getirir. Öğe `guestFullName`, `roomNumber`, `reservationCode`, `plannedArrivalDate`, `actualArrivalTime`, `reservationId`, `stayId` ve `status` bilgilerini taşır. Fiili giriş zamanı yerel MySQL `YYYY-MM-DD HH:mm:ss` metnidir ve henüz check-in yapılmadıysa `null` gelir. Panel uygun satırda mevcut `POST /api/v1/stays/check-in` işlemini kullanır.
+
+`GET /api/v1/reports/active-holds` son saati geçmemiş oda ayırmalarını listeler. Müşteri rezervasyonu kapalıysa boş liste döner.

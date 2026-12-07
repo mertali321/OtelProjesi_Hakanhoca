@@ -50,9 +50,17 @@ const FIELD_VALIDATORS = {
     }),
 };
 
-function validateCreateBody(body) {
+function assertRequestBody(body) {
   assertPlainObject(body);
   assertAllowedKeys(body, ALLOWED_FIELDS);
+}
+
+function parseRoomTypeId(request) {
+  return parsePositiveInt(request.params.id, 'Oda tipi kimliği');
+}
+
+function validateCreateBody(body) {
+  assertRequestBody(body);
 
   return {
     name: FIELD_VALIDATORS.name(body.name),
@@ -69,8 +77,7 @@ function validateCreateBody(body) {
 }
 
 function validateUpdateBody(body) {
-  assertPlainObject(body);
-  assertAllowedKeys(body, ALLOWED_FIELDS);
+  assertRequestBody(body);
 
   const keys = Object.keys(body);
   if (keys.length === 0) {
@@ -85,6 +92,24 @@ function validateUpdateBody(body) {
   return fields;
 }
 
+function validateIncludedServicesBody(body) {
+  assertPlainObject(body);
+  assertAllowedKeys(body, ['serviceIds']);
+
+  if (!Array.isArray(body.serviceIds)) {
+    throw validationError('serviceIds bir dizi olmalıdır.');
+  }
+
+  const serviceIds = body.serviceIds.map((item) =>
+    parseIntInRange(item, 'Ek hizmet kimliği', {
+      min: 1,
+      message: 'Her ek hizmet kimliği pozitif bir tam sayı olmalıdır.',
+    }),
+  );
+
+  return [...new Set(serviceIds)];
+}
+
 export function createRoomTypeController(roomTypeService) {
   return {
     async list(request, response) {
@@ -93,8 +118,7 @@ export function createRoomTypeController(roomTypeService) {
     },
 
     async getById(request, response) {
-      const id = parsePositiveInt(request.params.id, 'Oda tipi kimliği');
-      const roomType = await roomTypeService.getRoomTypeById(id);
+      const roomType = await roomTypeService.getRoomTypeById(parseRoomTypeId(request));
       response.status(200).json({ roomType });
     },
 
@@ -105,16 +129,27 @@ export function createRoomTypeController(roomTypeService) {
     },
 
     async update(request, response) {
-      const id = parsePositiveInt(request.params.id, 'Oda tipi kimliği');
+      const id = parseRoomTypeId(request);
       const fields = validateUpdateBody(request.body);
       const roomType = await roomTypeService.updateRoomType(id, fields);
       response.status(200).json({ roomType });
     },
 
     async remove(request, response) {
-      const id = parsePositiveInt(request.params.id, 'Oda tipi kimliği');
-      await roomTypeService.deleteRoomType(id);
+      await roomTypeService.deleteRoomType(parseRoomTypeId(request));
       response.status(204).end();
+    },
+
+    async getIncludedServices(request, response) {
+      const result = await roomTypeService.getIncludedServices(parseRoomTypeId(request));
+      response.status(200).json(result);
+    },
+
+    async replaceIncludedServices(request, response) {
+      const id = parseRoomTypeId(request);
+      const serviceIds = validateIncludedServicesBody(request.body);
+      const result = await roomTypeService.replaceIncludedServices(id, serviceIds);
+      response.status(200).json(result);
     },
   };
 }

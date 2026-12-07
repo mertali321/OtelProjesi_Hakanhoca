@@ -56,6 +56,8 @@ Her okumada tek bir soruyu cevapla. Örneğin “Bu formdaki `roomId` nereden ge
 
 ## İki rezervasyon akışını anlatma
 
+**Genel Bakış → Bugünkü Girişler.** Panel, `GET /api/v1/reports/today-arrivals` ile rezervasyona bağlı `Misafir` kaydındaki adı, odasını ve rezervasyon kodunu getirir. Planlanan giriş, rezervasyondaki `DATE` değeridir. Check-in düğmesi mevcut konaklama API’sine rezervasyon kimliğini gönderir. Ardından panel listeyi yeniden okuyup yeni konaklamadaki `fiili_giris_zamani` değerini gösterir. Planlı tarihin neden tek başına bir saat bilgisi veremediğini kendi cümlelerinle açıkla.
+
 **Müşteri akışı.** Müşteri tarih ve kişi sayısını seçer, uygun odayı görür, hesabıyla giriş yapar ve hizmetlerini seçer. Talep adımına geçerken oda beş dakika tutulur. Müşteri seçimini gönderince `Beklemede` talep oluşur. Personel onaylarsa durum `Onaylandi` olur ve demo ödeme kaydı yazılır. Personel iptal ederse oda aynı tarihler için tekrar müsait olur.
 
 **Personelin sıfırdan oluşturması.** Resepsiyon `/panel/` üzerinden giriş yapar, misafiri seçer veya oluşturur, tarih ve uygun odayı belirler, rezervasyonu kaydeder. Personel rezervasyon oluşturma isteği `POST /api/v1/reservations` rotasına gider. Müşterinin web ekranına girmesi bu akışın ön koşulu değildir. Sonrasında check-in, ek hizmet, ödeme ve check-out işlemlerini gösterirsin.

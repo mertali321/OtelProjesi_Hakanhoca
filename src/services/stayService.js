@@ -11,73 +11,26 @@ export const PAYMENT_STATUSES = [
   'Hatali',
 ];
 
-function isTriggerError(error) {
-  return error?.sqlState === '45000' || error?.errno === 1644;
-}
+const CHECK_IN_ERROR_MAP = {
+  RESERVATION_NOT_FOUND: ['RESOURCE_NOT_FOUND', 'Rezervasyon bulunamadı.', 404],
+  RESERVATION_ROOM_MISSING: ['CONFLICT', 'Rezervasyona atanmış bir oda bulunamadı.', 409],
+  RESERVATION_INVALID_STATUS: ['CONFLICT', 'Check-in için onaylanmış rezervasyon gerekir.', 409],
+  ER_DUP_ENTRY: ['CONFLICT', 'Bu odada zaten aktif bir konaklama bulunuyor.', 409],
+};
 
-function mapCheckInError(error) {
-  if (error?.code === 'RESERVATION_NOT_FOUND') {
-    throw createAppError('RESOURCE_NOT_FOUND', 'Rezervasyon bulunamadı.', 404);
+function mapStayDatabaseError(error, { notFoundMessage, triggerFallback = null, extraCodes = null }) {
+  const mapped = extraCodes?.[error?.code]
+    ?? (extraCodes && error?.errno === 1062 ? extraCodes.ER_DUP_ENTRY : null);
+  if (mapped) {
+    throw createAppError(...mapped);
   }
 
-  if (error?.code === 'RESERVATION_ROOM_MISSING') {
-    throw createAppError('CONFLICT', 'Rezervasyona atanmış bir oda bulunamadı.', 409);
-  }
-
-  if (error?.code === 'RESERVATION_INVALID_STATUS') {
-    throw createAppError('CONFLICT', 'Check-in için onaylanmış rezervasyon gerekir.', 409);
-  }
-
-  if (error?.code === 'ER_DUP_ENTRY' || error?.errno === 1062) {
-    throw createAppError('CONFLICT', 'Bu odada zaten aktif bir konaklama bulunuyor.', 409);
-  }
-
-  if (isTriggerError(error)) {
-    throw createAppError(
-      'CONFLICT',
-      error.sqlMessage || error.message || 'Check-in işlemi çakışma nedeniyle gerçekleştirilemedi.',
-      409,
-    );
+  if (triggerFallback && (error?.sqlState === '45000' || error?.errno === 1644)) {
+    throw createAppError('CONFLICT', error.sqlMessage || error.message || triggerFallback, 409);
   }
 
   if (error?.code === 'ER_NO_REFERENCED_ROW_2' || error?.errno === 1452) {
-    throw createAppError(
-      'RESOURCE_NOT_FOUND',
-      'Belirtilen misafir, oda veya rezervasyon bulunamadı.',
-      404,
-    );
-  }
-
-  throw error;
-}
-
-function mapCheckOutError(error) {
-  if (isTriggerError(error)) {
-    throw createAppError(
-      'CONFLICT',
-      error.sqlMessage || error.message || 'Check-out işlemi gerçekleştirilemedi.',
-      409,
-    );
-  }
-
-  if (error?.code === 'ER_NO_REFERENCED_ROW_2' || error?.errno === 1452) {
-    throw createAppError('RESOURCE_NOT_FOUND', 'İlgili kayıt bulunamadı.', 404);
-  }
-
-  throw error;
-}
-
-function mapPaymentError(error) {
-  if (error?.code === 'ER_NO_REFERENCED_ROW_2' || error?.errno === 1452) {
-    throw createAppError('RESOURCE_NOT_FOUND', 'Belirtilen rezervasyon veya konaklama bulunamadı.', 404);
-  }
-
-  if (isTriggerError(error)) {
-    throw createAppError(
-      'CONFLICT',
-      error.sqlMessage || error.message || 'Ödeme işlemi gerçekleştirilemedi.',
-      409,
-    );
+    throw createAppError('RESOURCE_NOT_FOUND', notFoundMessage, 404);
   }
 
   throw error;
@@ -115,7 +68,11 @@ export function createStayService(stayModel) {
       try {
         stayId = await stayModel.checkIn(payload);
       } catch (error) {
-        mapCheckInError(error);
+        mapStayDatabaseError(error, {
+          notFoundMessage: 'Belirtilen misafir, oda veya rezervasyon bulunamadı.',
+          triggerFallback: 'Check-in işlemi çakışma nedeniyle gerçekleştirilemedi.',
+          extraCodes: CHECK_IN_ERROR_MAP,
+        });
       }
 
       const stay = await stayModel.findStayById(stayId);
@@ -126,7 +83,7 @@ export function createStayService(stayModel) {
       return { stay };
     },
 
-    async addStayService(stayId, { serviceId, quantity }) {
+    async addStayService(stayId, { serviceId, quantity, userId = null }) {
       const stay = await stayModel.findStayById(stayId);
       if (!stay) {
         throw createAppError('RESOURCE_NOT_FOUND', 'Konaklama bulunamadı.', 404);
@@ -152,12 +109,12 @@ export function createStayService(stayModel) {
           serviceId,
           quantity,
           unitPrice: extraService.unitPrice,
+          userId,
         });
       } catch (error) {
-        if (error?.code === 'ER_NO_REFERENCED_ROW_2' || error?.errno === 1452) {
-          throw createAppError('RESOURCE_NOT_FOUND', 'Konaklama veya ek hizmet bulunamadı.', 404);
-        }
-        throw error;
+        mapStayDatabaseError(error, {
+          notFoundMessage: 'Konaklama veya ek hizmet bulunamadı.',
+        });
       }
 
       const item = await stayModel.findStayServiceById(insertedId);
@@ -179,7 +136,10 @@ export function createStayService(stayModel) {
           receiptCode,
         });
       } catch (error) {
-        mapCheckOutError(error);
+        mapStayDatabaseError(error, {
+          notFoundMessage: 'İlgili kayıt bulunamadı.',
+          triggerFallback: 'Check-out işlemi gerçekleştirilemedi.',
+        });
       }
 
       return { checkout };
@@ -191,11 +151,38 @@ export function createStayService(stayModel) {
     },
 
     async createPayment(payload) {
+      let reservationId = payload.reservationId;
+
+      if (payload.stayId !== null) {
+        const stay = await stayModel.findStayById(payload.stayId);
+        if (!stay) {
+          throw createAppError('RESOURCE_NOT_FOUND', 'Konaklama bulunamadı.', 404);
+        }
+
+        if (reservationId !== null && stay.reservationId !== reservationId) {
+          throw createAppError(
+            'CONFLICT',
+            'Gönderilen rezervasyon kimliği bu konaklamayla eşleşmiyor.',
+            409,
+          );
+        }
+
+        if (reservationId === null && stay.reservationId !== null) {
+          reservationId = stay.reservationId;
+        }
+      }
+
       let insertedId;
       try {
-        insertedId = await stayModel.createPayment(payload);
+        insertedId = await stayModel.createPayment({
+          ...payload,
+          reservationId,
+        });
       } catch (error) {
-        mapPaymentError(error);
+        mapStayDatabaseError(error, {
+          notFoundMessage: 'Belirtilen rezervasyon veya konaklama bulunamadı.',
+          triggerFallback: 'Ödeme işlemi gerçekleştirilemedi.',
+        });
       }
 
       const payment = await stayModel.findPaymentById(insertedId);

@@ -65,12 +65,38 @@ export async function lockRoom(connection, roomId) {
 }
 
 /**
+ * Amaç: Bir fiziksel oda ve yarı-açık tarih aralığı için süresi dolmamış tutma sayısını ve tek tutma sınırını hesaplar.
+ * Tablolar: RezervasyonTutma (okuma).
+ * SQL Kuralları: Mutlak bitiş zamanını ve yarı-açık tarih aralığını denetler. Bir oda için `allowedViewers` her zaman 1 olur.
+ */
+export async function getRoomHoldQuota(connection, {
+  roomId, checkIn, checkOut, excludeHoldId = null,
+}) {
+  const [[row]] = await connection.execute(
+    `SELECT COUNT(*) AS activeViewers,
+            1 AS allowedViewers
+     FROM RezervasyonTutma AS h
+     WHERE h.oda_id = ?
+       AND NOT (h.tutma_id <=> ?)
+       AND h.rezervasyon_id IS NULL
+       AND h.birakilma_zamani IS NULL
+       AND h.bitis_zamani > UTC_TIMESTAMP(6)
+       AND h.giris_tarihi < ? AND h.cikis_tarihi > ?`,
+    [roomId, excludeHoldId, checkOut, checkIn],
+  );
+  return {
+    activeViewers: Number(row?.activeViewers ?? 0),
+    allowedViewers: Number(row?.allowedViewers ?? 1),
+  };
+}
+
+/**
  * Amaç: Kilitlenmiş bir odanın verilen tarih aralığı ve kişi sayısı için rezerve edilebilir durumda olduğunu doğrular.
  * Tablolar: Rezervasyon (okuma), RezervasyonTutma (okuma), Konaklama (okuma).
- * SQL Kuralları: Oda durumu/kapasitesi kontrolünden sonra yarı-açık tarih aralığı (`giris < cikis`) ile aktif rezervasyon, süresi dolmamış tutma (hold) ve aktif konaklama çakışmalarını denetler.
+ * SQL Kuralları: Oda durumu/kapasitesi kontrolünden sonra yarı-açık tarih aralığı (`giris < cikis`) ile aktif rezervasyon, çevrimiçi özellik açıkken aktif tutma ve aktif konaklama çakışmalarını denetler.
  */
 export async function assertRoomBookable(connection, {
-  roomId, checkIn, checkOut, adults, children, excludeHoldId = null, excludeReservationId = null,
+  roomId, checkIn, checkOut, adults, children, excludeHoldId = null, excludeReservationId = null, includeHolds = true,
 }, lockedRoom) {
   if (!lockedRoom) {
     throw createAppError('RESOURCE_NOT_FOUND', 'Oda bulunamadı.', 404);
@@ -83,6 +109,19 @@ export async function assertRoomBookable(connection, {
   }
 
   // Hotel date ranges are half-open. A departure and the next arrival may share a day.
+  const holdClause = !includeHolds
+    ? ''
+    : ` OR EXISTS (
+         SELECT 1 FROM RezervasyonTutma AS h
+         WHERE h.oda_id = ? AND NOT (h.tutma_id <=> ?)
+           AND h.rezervasyon_id IS NULL AND h.birakilma_zamani IS NULL
+           AND h.bitis_zamani > UTC_TIMESTAMP(6)
+           AND h.giris_tarihi < ? AND h.cikis_tarihi > ?
+       )`;
+  const params = !includeHolds
+    ? [roomId, excludeReservationId, checkOut, checkIn, roomId, checkOut, checkIn]
+    : [roomId, excludeReservationId, checkOut, checkIn, roomId, excludeHoldId, checkOut, checkIn, roomId, checkOut, checkIn];
+
   const [[{ conflicted }]] = await connection.execute(
     `SELECT (
        EXISTS (
@@ -90,13 +129,7 @@ export async function assertRoomBookable(connection, {
          WHERE r.oda_id = ? AND NOT (r.rezervasyon_id <=> ?)
            AND COALESCE(r.durum, 'Onaylandi') NOT IN ('Iptal', 'Tamamlandi')
            AND r.giris_tarihi < ? AND r.cikis_tarihi > ?
-       ) OR EXISTS (
-         SELECT 1 FROM RezervasyonTutma AS h
-         WHERE h.oda_id = ? AND NOT (h.tutma_id <=> ?)
-           AND h.rezervasyon_id IS NULL AND h.birakilma_zamani IS NULL
-           AND h.bitis_zamani > UTC_TIMESTAMP(6)
-           AND h.giris_tarihi < ? AND h.cikis_tarihi > ?
-       ) OR EXISTS (
+       )${holdClause} OR EXISTS (
          SELECT 1 FROM Konaklama AS k
          LEFT JOIN Rezervasyon AS r ON r.rezervasyon_id = k.rezervasyon_id
          WHERE k.oda_id = ? AND k.fiili_cikis_zamani IS NULL
@@ -105,7 +138,7 @@ export async function assertRoomBookable(connection, {
            AND ? < GREATEST(CURRENT_DATE + INTERVAL 1 DAY, COALESCE(r.cikis_tarihi, CURRENT_DATE))
        )
      ) AS conflicted`,
-    [roomId, excludeReservationId, checkOut, checkIn, roomId, excludeHoldId, checkOut, checkIn, roomId, checkOut, checkIn],
+    params,
   );
   if (conflicted) {
     throw createAppError('ROOM_UNAVAILABLE', 'Oda bu tarihlerde artık müsait değil.', 409);

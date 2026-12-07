@@ -1,56 +1,27 @@
+/* 1. Sabitler, Durum ve DOM Referansları */
 const STORAGE_KEY = 'otel_panel_token';
 
-const currencyFormatter = new Intl.NumberFormat('tr-TR', {
-  style: 'currency',
-  currency: 'TRY',
-  minimumFractionDigits: 2,
-});
-
-const dateFormatter = new Intl.DateTimeFormat('tr-TR', {
-  day: '2-digit',
-  month: '2-digit',
-  year: 'numeric',
-});
-
-const dateTimeFormatter = new Intl.DateTimeFormat('tr-TR', {
-  day: '2-digit',
-  month: '2-digit',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-});
+const currencyFmt = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', minimumFractionDigits: 2 });
+const dateFmt = new Intl.DateTimeFormat('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+const dateTimeFmt = new Intl.DateTimeFormat('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 const STATUS_META = {
-  Bos: { label: 'Boş', tone: 'success' },
-  Dolu: { label: 'Dolu', tone: 'info' },
-  Temizlikte: { label: 'Temizlikte', tone: 'warning' },
-  Tadilatta: { label: 'Tadilatta', tone: 'warning' },
-  Arizali: { label: 'Arızalı', tone: 'error' },
-  Onaylandi: { label: 'Onaylandı', tone: 'success' },
-  Beklemede: { label: 'Onay bekliyor', tone: 'warning' },
-  Iptal: { label: 'İptal', tone: 'error' },
-  GirisYapildi: { label: 'Giriş Yapıldı', tone: 'info' },
-  Tamamlandi: { label: 'Tamamlandı', tone: 'success' },
-  DevamEdiyor: { label: 'Devam Ediyor', tone: 'info' },
-  Ayrildi: { label: 'Ayrıldı', tone: 'success' },
-  IadeEdildi: { label: 'İade Edildi', tone: 'warning' },
-  Iade: { label: 'İade', tone: 'warning' },
-  Hatali: { label: 'Hatalı', tone: 'error' },
-  WalkIn: { label: 'Kapıdan Giriş', tone: 'info' },
-  GecikmisCikis: { label: 'Gecikmiş Çıkış', tone: 'error' },
+  Bos: ['Boş', 'success'], Dolu: ['Dolu', 'info'], Temizlikte: ['Temizlikte', 'warning'],
+  Tadilatta: ['Tadilatta', 'warning'], Arizali: ['Arızalı', 'error'], Onaylandi: ['Onaylandı', 'success'],
+  Beklemede: ['Onay bekliyor', 'warning'], Iptal: ['İptal', 'error'], GirisYapildi: ['Giriş Yapıldı', 'info'],
+  Tamamlandi: ['Tamamlandı', 'success'], DevamEdiyor: ['Devam Ediyor', 'info'], Ayrildi: ['Ayrıldı', 'success'],
+  IadeEdildi: ['İade Edildi', 'warning'], Iade: ['İade', 'warning'], Hatali: ['Hatalı', 'error'],
+  WalkIn: ['Kapıdan Giriş', 'info'], GecikmisCikis: ['Gecikmiş Çıkış', 'error'],
 };
 
-const PAYMENT_METHOD_LABELS = {
-  Nakit: 'Nakit',
-  KrediKarti: 'Kredi Kartı',
-  HavaleEFT: 'Havale / EFT',
-  Doviz: 'Döviz',
-};
+const PAYMENT_METHODS = { Nakit: 'Nakit', KrediKarti: 'Kredi Kartı', HavaleEFT: 'Havale / EFT', Doviz: 'Döviz' };
+const PAYMENT_OPTIONS = Object.entries(PAYMENT_METHODS).map(([value, label]) => ({ value, label }));
 
 const state = {
   token: sessionStorage.getItem(STORAGE_KEY) || '',
   user: null,
   activeTab: 'overview',
+  sessionEpoch: 0,
   roomTypes: [],
   rooms: [],
   guests: [],
@@ -59,171 +30,149 @@ const state = {
   dialogSubmitHandler: null,
 };
 
+const $ = (id) => document.getElementById(id);
+
 const els = {
-  loginView: document.getElementById('login-view'),
-  loginForm: document.getElementById('login-form'),
-  loginFeedback: document.getElementById('login-feedback'),
-  loginUsername: document.getElementById('login-username'),
-  loginPassword: document.getElementById('login-password'),
-  loginUsernameError: document.getElementById('login-username-error'),
-  loginPasswordError: document.getElementById('login-password-error'),
-  loginSubmit: document.getElementById('login-submit'),
-
-  appShell: document.getElementById('app-shell'),
-  navTabs: Array.from(document.querySelectorAll('.nav-tab')),
-  navReports: document.getElementById('nav-reports'),
-  sessionBadge: document.getElementById('session-badge'),
-  logoutBtn: document.getElementById('logout-btn'),
-  globalStatus: document.getElementById('global-status'),
-  mainContent: document.getElementById('main-content'),
-
+  loginView: $('login-view'), loginForm: $('login-form'), loginFeedback: $('login-feedback'),
+  loginUsername: $('login-username'), loginPassword: $('login-password'),
+  loginUsernameError: $('login-username-error'), loginPasswordError: $('login-password-error'), loginSubmit: $('login-submit'),
+  appShell: $('app-shell'), navTabs: Array.from(document.querySelectorAll('.nav-tab')),
+  navReports: $('nav-reports'), sessionBadge: $('session-badge'), logoutBtn: $('logout-btn'),
+  globalStatus: $('global-status'), mainContent: $('main-content'),
   tabPanels: {
-    overview: document.getElementById('tab-overview'),
-    rooms: document.getElementById('tab-rooms'),
-    guests: document.getElementById('tab-guests'),
-    reservations: document.getElementById('tab-reservations'),
-    stays: document.getElementById('tab-stays'),
-    reports: document.getElementById('tab-reports'),
+    overview: $('tab-overview'), rooms: $('tab-rooms'), guests: $('tab-guests'),
+    reservations: $('tab-reservations'), stays: $('tab-stays'), reports: $('tab-reports'),
   },
-
-  overviewDateLabel: document.getElementById('overview-date-label'),
-  kpiTotalRooms: document.getElementById('kpi-total-rooms'),
-  kpiEmptyRooms: document.getElementById('kpi-empty-rooms'),
-  kpiOccupiedRooms: document.getElementById('kpi-occupied-rooms'),
-  kpiCleaningRooms: document.getElementById('kpi-cleaning-rooms'),
-  kpiCheckins: document.getElementById('kpi-checkins'),
-  kpiCheckouts: document.getElementById('kpi-checkouts'),
-  badgeCheckinsCount: document.getElementById('badge-checkins-count'),
-  badgeCheckoutsCount: document.getElementById('badge-checkouts-count'),
-  badgeOverdueCount: document.getElementById('badge-overdue-count'),
-  overviewCheckinsBody: document.getElementById('overview-checkins-body'),
-  overviewCheckoutsBody: document.getElementById('overview-checkouts-body'),
-  overviewOverdueBody: document.getElementById('overview-overdue-body'),
-  btnRefreshOverview: document.getElementById('btn-refresh-overview'),
-  btnQuickReservation: document.getElementById('btn-quick-reservation'),
-
-  roomsBody: document.getElementById('rooms-body'),
-  roomTypesBody: document.getElementById('room-types-body'),
-  roomFilterStatus: document.getElementById('room-filter-status'),
-  btnRefreshRooms: document.getElementById('btn-refresh-rooms'),
-  managerRoomForms: document.getElementById('manager-room-forms'),
-  createRoomTypeForm: document.getElementById('create-room-type-form'),
-  createRoomForm: document.getElementById('create-room-form'),
-  roomTypeSelect: document.getElementById('room-type-select'),
-
-  guestsBody: document.getElementById('guests-body'),
-  badgeGuestsCount: document.getElementById('badge-guests-count'),
-  guestSearchForm: document.getElementById('guest-search-form'),
-  guestSearchInput: document.getElementById('guest-search-input'),
-  createGuestForm: document.getElementById('create-guest-form'),
-
-  reservationFilterStatus: document.getElementById('reservation-filter-status'),
-  btnRefreshReservations: document.getElementById('btn-refresh-reservations'),
-  availabilityForm: document.getElementById('availability-form'),
-  availCheckIn: document.getElementById('avail-checkin'),
-  availCheckOut: document.getElementById('avail-checkout'),
-  availRoomType: document.getElementById('avail-room-type'),
-  availabilityBody: document.getElementById('availability-body'),
-  createReservationForm: document.getElementById('create-reservation-form'),
-  resGuestSelect: document.getElementById('res-guest-select'),
-  resRoomSelect: document.getElementById('res-room-select'),
-  resCheckIn: document.getElementById('res-checkin'),
-  resCheckOut: document.getElementById('res-checkout'),
-  reservationsBody: document.getElementById('reservations-body'),
-  badgeReservationsCount: document.getElementById('badge-reservations-count'),
-
-  stayFilterStatus: document.getElementById('stay-filter-status'),
-  btnRefreshStays: document.getElementById('btn-refresh-stays'),
-  staysBody: document.getElementById('stays-body'),
-  badgeStaysCount: document.getElementById('badge-stays-count'),
-  paymentsBody: document.getElementById('payments-body'),
-
-  monthlyReportForm: document.getElementById('monthly-report-form'),
-  reportYear: document.getElementById('report-year'),
-  reportMonth: document.getElementById('report-month'),
-  repMonthStart: document.getElementById('rep-month-start'),
-  repRoomCount: document.getElementById('rep-room-count'),
-  repCapacityNights: document.getElementById('rep-capacity-nights'),
-  repOccupiedNights: document.getElementById('rep-occupied-nights'),
-  repOccupancyRate: document.getElementById('rep-occupancy-rate'),
-  repRevenue: document.getElementById('rep-revenue'),
-  auditFilterForm: document.getElementById('audit-filter-form'),
-  auditTableFilter: document.getElementById('audit-table-filter'),
-  auditActionFilter: document.getElementById('audit-action-filter'),
-  auditLogsBody: document.getElementById('audit-logs-body'),
-
-  dialog: document.getElementById('action-dialog'),
-  dialogTitle: document.getElementById('dialog-title'),
-  dialogFeedback: document.getElementById('dialog-feedback'),
-  dialogForm: document.getElementById('dialog-form'),
-  dialogFields: document.getElementById('dialog-fields'),
-  dialogCloseBtn: document.getElementById('dialog-close-btn'),
-  dialogCancelBtn: document.getElementById('dialog-cancel-btn'),
-  dialogSubmitBtn: document.getElementById('dialog-submit-btn'),
+  overviewDateLabel: $('overview-date-label'),
+  kpiTotalRooms: $('kpi-total-rooms'), kpiEmptyRooms: $('kpi-empty-rooms'),
+  kpiOccupiedRooms: $('kpi-occupied-rooms'), kpiCleaningRooms: $('kpi-cleaning-rooms'),
+  kpiCheckins: $('kpi-checkins'), kpiCheckouts: $('kpi-checkouts'),
+  badgeCheckinsCount: $('badge-checkins-count'), badgeCheckoutsCount: $('badge-checkouts-count'), badgeOverdueCount: $('badge-overdue-count'),
+  badgeActiveHoldsCount: $('badge-active-holds-count'),
+  overviewCheckinsBody: $('overview-checkins-body'), overviewCheckoutsBody: $('overview-checkouts-body'), overviewOverdueBody: $('overview-overdue-body'),
+  overviewActiveHoldsBody: $('overview-active-holds-body'),
+  btnRefreshOverview: $('btn-refresh-overview'), btnQuickReservation: $('btn-quick-reservation'),
+  roomsBody: $('rooms-body'), roomTypesBody: $('room-types-body'), roomFilterStatus: $('room-filter-status'),
+  btnRefreshRooms: $('btn-refresh-rooms'), managerRoomForms: $('manager-room-forms'),
+  createRoomTypeForm: $('create-room-type-form'), createRoomForm: $('create-room-form'), roomTypeSelect: $('room-type-select'),
+  guestsBody: $('guests-body'), badgeGuestsCount: $('badge-guests-count'),
+  guestSearchForm: $('guest-search-form'), guestSearchInput: $('guest-search-input'), createGuestForm: $('create-guest-form'),
+  reservationFilterStatus: $('reservation-filter-status'), btnRefreshReservations: $('btn-refresh-reservations'),
+  availabilityForm: $('availability-form'), availCheckIn: $('avail-checkin'), availCheckOut: $('avail-checkout'),
+  availRoomType: $('avail-room-type'), availabilityBody: $('availability-body'),
+  createReservationForm: $('create-reservation-form'), resGuestSelect: $('res-guest-select'), resRoomSelect: $('res-room-select'),
+  resCheckIn: $('res-checkin'), resCheckOut: $('res-checkout'),
+  reservationsBody: $('reservations-body'), badgeReservationsCount: $('badge-reservations-count'),
+  stayFilterStatus: $('stay-filter-status'), btnRefreshStays: $('btn-refresh-stays'), btnWalkInCheckIn: $('btn-walkin-checkin'),
+  staysBody: $('stays-body'), badgeStaysCount: $('badge-stays-count'), paymentsBody: $('payments-body'),
+  monthlyReportForm: $('monthly-report-form'), reportYear: $('report-year'), reportMonth: $('report-month'),
+  repMonthStart: $('rep-month-start'), repRoomCount: $('rep-room-count'), repCapacityNights: $('rep-capacity-nights'),
+  repOccupiedNights: $('rep-occupied-nights'), repOccupancyRate: $('rep-occupancy-rate'), repRevenue: $('rep-revenue'),
+  auditFilterForm: $('audit-filter-form'), auditTableFilter: $('audit-table-filter'), auditActionFilter: $('audit-action-filter'),
+  auditLogsBody: $('audit-logs-body'),
+  dialog: $('action-dialog'), dialogTitle: $('dialog-title'), dialogFeedback: $('dialog-feedback'),
+  dialogForm: $('dialog-form'), dialogFields: $('dialog-fields'),
+  dialogCloseBtn: $('dialog-close-btn'), dialogCancelBtn: $('dialog-cancel-btn'), dialogSubmitBtn: $('dialog-submit-btn'),
 };
 
-function formatCurrency(amount) {
-  const num = Number(amount ?? 0);
-  return Number.isFinite(num) ? currencyFormatter.format(num) : '—';
-}
+/* 2. Biçimlendirme ve DOM Yardımcıları */
+const formatCurrency = (amount) => (Number.isFinite(Number(amount ?? 0)) ? currencyFmt.format(Number(amount ?? 0)) : '—');
+const trimVal = (fd, key) => String(fd.get(key) || '').trim();
+const isManager = () => state.user?.role === 'Yonetici';
 
 function formatDate(value) {
-  if (!value) {
-    return '—';
-  }
+  if (!value) return '—';
   const str = String(value);
-  const datePart = /^(\d{4})-(\d{2})-(\d{2})/.exec(str);
-  const parsed = datePart
-    ? new Date(Number(datePart[1]), Number(datePart[2]) - 1, Number(datePart[3]))
-    : new Date(str);
-  return Number.isNaN(parsed.getTime()) ? str : dateFormatter.format(parsed);
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(str);
+  const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(str);
+  return Number.isNaN(d.getTime()) ? str : dateFmt.format(d);
 }
 
 function formatDateTime(value) {
-  if (!value) {
-    return '—';
-  }
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? String(value) : dateTimeFormatter.format(parsed);
+  if (!value) return '—';
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? String(value) : dateTimeFmt.format(d);
+}
+
+function formatArrivalTime(value) {
+  // API, MySQL DATETIME değerini saat dilimi dönüşümü olmadan gönderir.
+  const match = typeof value === 'string'
+    ? /^\d{4}-\d{2}-\d{2} (\d{2}):(\d{2}):\d{2}$/.exec(value) : null;
+  if (!match || Number(match[1]) > 23 || Number(match[2]) > 59) return '—';
+  return `${match[1]}:${match[2]}`;
 }
 
 function todayIso(offsetDays = 0) {
-  const date = new Date();
-  date.setDate(date.getDate() + offsetDays);
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function el(tag, className = '', text = '') {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== '') node.textContent = text;
+  return node;
 }
 
 function createBadge(status, fallbackLabel) {
-  const meta = STATUS_META[status] || { label: fallbackLabel || status || '—', tone: 'info' };
-  const span = document.createElement('span');
-  span.className = `badge badge-${meta.tone}`;
-  span.textContent = meta.label;
-  return span;
+  const [label, tone] = STATUS_META[status] || [fallbackLabel || status || '—', 'info'];
+  return el('span', `badge badge-${tone}`, label);
+}
+
+function cell(content, className = '') {
+  const td = el('td', className);
+  if (content instanceof Node) td.append(content);
+  else if (Array.isArray(content)) td.append(...content);
+  else td.textContent = content ?? '—';
+  return td;
+}
+
+const numCell = (content) => cell(content, 'num');
+
+function row(...cells) {
+  const tr = document.createElement('tr');
+  tr.append(...cells);
+  return tr;
+}
+
+function actionBtn(label, variant, onClick, ariaLabel) {
+  const btn = el('button', `btn btn-${variant} btn-sm`, label);
+  btn.type = 'button';
+  if (ariaLabel) btn.setAttribute('aria-label', ariaLabel);
+  btn.addEventListener('click', () => onClick(btn));
+  return btn;
+}
+
+function actionsCell(buttons) {
+  const wrap = el('div', 'row-actions');
+  if (buttons.length) wrap.append(...buttons);
+  else wrap.textContent = '—';
+  return cell(wrap);
+}
+
+function fillSelect(selectEl, items, getValue, getLabel) {
+  const previous = selectEl.value;
+  selectEl.textContent = '';
+  for (const item of items) {
+    const opt = el('option', '', getLabel(item));
+    opt.value = String(getValue(item));
+    selectEl.append(opt);
+  }
+  if (previous) selectEl.value = previous;
 }
 
 function setTableState(tbody, colSpan, message) {
   tbody.textContent = '';
-  const tr = document.createElement('tr');
-  const td = document.createElement('td');
+  const td = cell(message, 'table-state');
   td.colSpan = colSpan;
-  td.className = 'table-state';
-  td.textContent = message;
-  tr.append(td);
-  tbody.append(tr);
+  tbody.append(row(td));
 }
 
-function showStatus(message, tone = 'info') {
-  els.globalStatus.className = `alert alert-${tone}`;
-  els.globalStatus.textContent = message;
-  els.globalStatus.hidden = false;
-}
-
-function clearStatus() {
-  els.globalStatus.hidden = true;
-  els.globalStatus.textContent = '';
+function renderTable(tbody, colSpan, items, emptyMessage, renderRow) {
+  if (!items.length) return setTableState(tbody, colSpan, emptyMessage);
+  tbody.textContent = '';
+  for (const item of items) tbody.append(renderRow(item));
 }
 
 function showAlert(target, message, tone = 'error') {
@@ -237,524 +186,675 @@ function hideAlert(target) {
   target.textContent = '';
 }
 
+const showStatus = (message, tone = 'info') => showAlert(els.globalStatus, message, tone);
+const clearStatus = () => hideAlert(els.globalStatus);
+const handleError = (error) => { if (!error?.stale) showStatus(error.message, 'error'); };
+
+/* 3. API İstemcisi ve Oturum Yönetimi */
+const createStaleError = () => Object.assign(new Error('Oturum kapandı.'), { stale: true });
+
 async function apiRequest(path, { method = 'GET', body, auth = true } = {}) {
+  const epoch = state.sessionEpoch;
   const headers = {};
-  if (auth && state.token) {
-    headers.Authorization = `Bearer ${state.token}`;
-  }
-  if (body !== undefined) {
-    headers['Content-Type'] = 'application/json';
-  }
+  if (auth && state.token) headers.Authorization = `Bearer ${state.token}`;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
 
   const response = await fetch(`/api/v1${path}`, {
     method,
     headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
-
-  if (response.status === 204) {
-    return null;
-  }
+  if (auth && epoch !== state.sessionEpoch) throw createStaleError();
+  if (response.status === 204) return null;
 
   let data = null;
-  try {
-    data = await response.json();
-  } catch {
-    data = null;
-  }
+  try { data = await response.json(); } catch { data = null; }
+  if (auth && epoch !== state.sessionEpoch) throw createStaleError();
 
   if (!response.ok) {
-    if (response.status === 401 && auth) {
-      handleLogout('Oturum süreniz doldu. Lütfen tekrar giriş yapın.');
-    }
-    const message = data?.error?.message || `İstek başarısız oldu (${response.status}).`;
-    const err = new Error(message);
+    if (response.status === 401 && auth) handleLogout('Oturum süreniz doldu. Lütfen tekrar giriş yapın.');
+    const err = new Error(data?.error?.message || `İstek başarısız oldu (${response.status}).`);
     err.status = response.status;
     err.code = data?.error?.code;
     throw err;
   }
-
   return data;
 }
 
-function isManager() {
-  return state.user?.role === 'Yonetici';
+async function runRowAction(btn, fn) {
+  if (btn.disabled) return;
+  const btns = btn.closest('td')?.querySelectorAll('button') || [btn];
+  for (const b of btns) b.disabled = true;
+  try { await fn(); } catch (error) { handleError(error); } finally {
+    for (const b of btns) b.disabled = false;
+  }
+}
+
+async function confirmDelete({ message, path, successMessage, reload, btn }) {
+  if (!window.confirm(message)) return;
+  await runRowAction(btn, async () => {
+    await apiRequest(path, { method: 'DELETE' });
+    showStatus(successMessage, 'success');
+    await reload();
+  });
+}
+
+function handleFormSubmit(form, onSubmit) {
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    try { await onSubmit(new FormData(form)); } catch (error) { handleError(error); }
+  });
 }
 
 function updateRoleUI() {
-  const roleLabel = isManager() ? 'Yönetici' : 'Resepsiyon';
-  els.sessionBadge.textContent = `${state.user.username} · ${roleLabel}`;
+  els.sessionBadge.textContent = `${state.user.username} · ${isManager() ? 'Yönetici' : 'Resepsiyon'}`;
   els.navReports.hidden = !isManager();
   els.managerRoomForms.hidden = !isManager();
 }
 
 function switchTab(tabName) {
-  if (tabName === 'reports' && !isManager()) {
-    return;
-  }
+  if (tabName === 'reports' && !isManager()) return;
   state.activeTab = tabName;
   clearStatus();
 
   for (const button of els.navTabs) {
     const active = button.dataset.tab === tabName;
     button.classList.toggle('is-active', active);
-    if (active) {
-      button.setAttribute('aria-current', 'page');
-    } else {
-      button.removeAttribute('aria-current');
-    }
+    if (active) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
   }
+  for (const [key, panel] of Object.entries(els.tabPanels)) panel.hidden = key !== tabName;
 
-  for (const [key, panel] of Object.entries(els.tabPanels)) {
-    panel.hidden = key !== tabName;
-  }
+  const loaders = {
+    overview: loadOverview,
+    rooms: loadRoomsAndTypes,
+    guests: () => loadGuests(els.guestSearchInput.value.trim()),
+    reservations: loadReservationsTab,
+    stays: loadStaysTab,
+    reports: loadReportsTab,
+  };
+  loaders[tabName]?.();
+}
 
-  if (tabName === 'overview') {
-    loadOverview();
-  } else if (tabName === 'rooms') {
-    loadRoomsAndTypes();
-  } else if (tabName === 'guests') {
-    loadGuests(els.guestSearchInput.value.trim());
-  } else if (tabName === 'reservations') {
-    loadReservationsTab();
-  } else if (tabName === 'stays') {
-    loadStaysTab();
-  } else if (tabName === 'reports') {
-    loadReportsTab();
+function showLoginView(message = '') {
+  els.appShell.hidden = true;
+  els.loginView.hidden = false;
+  if (message) showAlert(els.loginFeedback, message, 'info');
+  else hideAlert(els.loginFeedback);
+  els.loginUsername.focus();
+}
+
+function showAppView() {
+  els.loginView.hidden = true;
+  els.appShell.hidden = false;
+  updateRoleUI();
+  switchTab('overview');
+}
+
+function handleLogout(reason = '') {
+  state.sessionEpoch += 1;
+  state.token = '';
+  state.user = null;
+  state.roomTypes = [];
+  state.rooms = [];
+  state.guests = [];
+  state.extraServices = [];
+  sessionStorage.removeItem(STORAGE_KEY);
+
+  document.querySelectorAll('tbody').forEach((tb) => { tb.textContent = ''; });
+  document.querySelectorAll('.kpi-value').forEach((kpi) => { kpi.textContent = '—'; });
+  document.querySelectorAll('.card-header .badge').forEach((b) => { b.textContent = '0'; });
+  clearStatus();
+  closeDialog();
+  showLoginView(reason);
+}
+
+async function restoreSession() {
+  if (!state.token) return showLoginView();
+  try {
+    const data = await apiRequest('/auth/me');
+    state.user = data.user;
+    showAppView();
+  } catch {
+    handleLogout();
   }
 }
 
-function openDialog({ title, submitLabel = 'Onayla', fields, onSubmit, trigger }) {
+/* 4. Modal (Diyalog) Yardımcıları */
+function openDialog({ title, submitLabel = 'Onayla', notice = '', fields, onSubmit, trigger }) {
   state.dialogTrigger = trigger || document.activeElement;
   state.dialogSubmitHandler = onSubmit;
   els.dialogTitle.textContent = title;
   els.dialogSubmitBtn.textContent = submitLabel;
+  els.dialogSubmitBtn.hidden = false;
+  els.dialogCancelBtn.textContent = 'Vazgeç';
   hideAlert(els.dialogFeedback);
   els.dialogFields.textContent = '';
 
-  for (const field of fields) {
-    const wrapper = document.createElement('div');
-    wrapper.className = 'field';
+  if (notice) {
+    const noticeBox = el('div', 'alert alert-info', notice);
+    els.dialogFields.append(noticeBox);
+  }
 
-    const label = document.createElement('label');
+  for (const field of fields) {
+    if (field.type === 'checkbox') {
+      const wrapper = el('div', 'field checkbox-field');
+      const control = document.createElement('input');
+      control.type = 'checkbox';
+      control.id = field.id;
+      control.name = field.name;
+      control.checked = Boolean(field.checked);
+      const label = el('label', '', field.label);
+      label.htmlFor = field.id;
+      wrapper.append(control, label);
+      els.dialogFields.append(wrapper);
+      continue;
+    }
+
+    if (field.type === 'checkboxGroup') {
+      const wrapper = el('fieldset', 'field');
+      wrapper.style.border = '0';
+      wrapper.style.padding = '0';
+      wrapper.style.margin = '0';
+      const legend = el('legend', '', field.label);
+      legend.style.fontSize = '0.875rem';
+      legend.style.fontWeight = '550';
+      legend.style.marginBottom = '6px';
+      wrapper.append(legend);
+
+      if (!field.options.length) {
+        wrapper.append(el('p', 'muted', field.emptyText || 'Seçenek bulunamadı.'));
+      } else {
+        const list = el('div', 'form-stack');
+        list.style.gap = '8px';
+        for (const opt of field.options) {
+          const itemLabel = el('label', 'checkbox-field');
+          itemLabel.style.paddingTop = '0';
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.name = field.name;
+          cb.value = String(opt.value);
+          cb.checked = Boolean(opt.checked);
+          const span = el('span', '', opt.label);
+          itemLabel.append(cb, span);
+          list.append(itemLabel);
+        }
+        wrapper.append(list);
+      }
+      els.dialogFields.append(wrapper);
+      continue;
+    }
+
+    const wrapper = el('div', 'field');
+    const label = el('label', '', field.label);
     label.htmlFor = field.id;
-    label.textContent = field.label;
-    wrapper.append(label);
 
     let control;
     if (field.type === 'select') {
       control = document.createElement('select');
       for (const opt of field.options) {
-        const optionEl = document.createElement('option');
+        const optionEl = el('option', '', opt.label);
         optionEl.value = String(opt.value);
-        optionEl.textContent = opt.label;
-        if (field.value !== undefined && String(field.value) === String(opt.value)) {
-          optionEl.selected = true;
-        }
+        if (field.value !== undefined && String(field.value) === String(opt.value)) optionEl.selected = true;
         control.append(optionEl);
       }
+    } else if (field.type === 'textarea') {
+      control = document.createElement('textarea');
+      control.rows = field.rows || 3;
+      if (field.value !== undefined) control.value = String(field.value);
+      if (field.maxlength) control.maxLength = Number(field.maxlength);
+      if (field.placeholder) control.placeholder = field.placeholder;
     } else {
       control = document.createElement('input');
       control.type = field.type || 'text';
-      if (field.value !== undefined) control.value = String(field.value);
-      if (field.min !== undefined) control.min = String(field.min);
-      if (field.max !== undefined) control.max = String(field.max);
-      if (field.step !== undefined) control.step = String(field.step);
-      if (field.placeholder) control.placeholder = field.placeholder;
+      for (const attr of ['value', 'min', 'max', 'step', 'placeholder']) {
+        if (field[attr] !== undefined && field[attr] !== '') control[attr] = String(field[attr]);
+      }
     }
 
     control.id = field.id;
     control.name = field.name;
-    if (field.required) {
-      control.required = true;
-    }
-
-    wrapper.append(control);
+    if (field.required) control.required = true;
+    wrapper.append(label, control);
     els.dialogFields.append(wrapper);
   }
 
   els.dialog.showModal();
-  const firstInput = els.dialogFields.querySelector('input, select');
-  if (firstInput) {
-    firstInput.focus();
-  }
+  els.dialogFields.querySelector('input, select, textarea')?.focus();
+}
+
+function openInfoDialog({ title, contentNode, trigger }) {
+  state.dialogTrigger = trigger || document.activeElement;
+  state.dialogSubmitHandler = null;
+  els.dialogTitle.textContent = title;
+  els.dialogSubmitBtn.hidden = true;
+  els.dialogCancelBtn.textContent = 'Kapat';
+  hideAlert(els.dialogFeedback);
+  els.dialogFields.textContent = '';
+  els.dialogFields.append(contentNode);
+  els.dialog.showModal();
+  els.dialogCancelBtn.focus();
 }
 
 function closeDialog() {
-  if (els.dialog.open) {
-    els.dialog.close();
-  }
+  if (els.dialog.open) els.dialog.close();
+  els.dialogSubmitBtn.hidden = false;
+  els.dialogCancelBtn.textContent = 'Vazgeç';
   state.dialogSubmitHandler = null;
-  if (state.dialogTrigger && typeof state.dialogTrigger.focus === 'function') {
-    state.dialogTrigger.focus();
-  }
+  state.dialogTrigger?.focus?.();
   state.dialogTrigger = null;
 }
 
-/* --- Overview --- */
+/* 5. Genel Bakış Sekmesi */
 async function loadOverview() {
   els.overviewDateLabel.textContent = `Tarih: ${formatDate(todayIso())} — Bugünkü giriş, çıkış ve oda durumu özeti`;
-  setTableState(els.overviewCheckinsBody, 5, 'Yükleniyor...');
+  setTableState(els.overviewCheckinsBody, 7, 'Yükleniyor...');
   setTableState(els.overviewCheckoutsBody, 5, 'Yükleniyor...');
   setTableState(els.overviewOverdueBody, 6, 'Yükleniyor...');
+  const activeHoldsLoading = loadOverviewActiveHolds();
 
   try {
-    const [roomStatus, movements] = await Promise.all([
+    const [roomStatus, movements, arrivalsRes] = await Promise.all([
       apiRequest('/reports/room-status'),
       apiRequest('/reports/daily-movements'),
+      apiRequest('/reports/today-arrivals'),
     ]);
-
-    const summary = roomStatus.summary || {};
-    els.kpiTotalRooms.textContent = String(summary.total ?? 0);
-    els.kpiEmptyRooms.textContent = String(summary.Bos ?? 0);
-    els.kpiOccupiedRooms.textContent = String(summary.Dolu ?? 0);
-    els.kpiCleaningRooms.textContent = String(summary.Temizlikte ?? 0);
-    els.kpiCheckins.textContent = String(movements.checkIns.length);
-    els.kpiCheckouts.textContent = String(movements.checkOuts.length);
-
-    els.badgeCheckinsCount.textContent = String(movements.checkIns.length);
-    els.badgeCheckoutsCount.textContent = String(movements.checkOuts.length);
+    const arrivals = arrivalsRes.items || [];
+    const s = roomStatus.summary || {};
+    els.kpiTotalRooms.textContent = String(s.total ?? 0);
+    els.kpiEmptyRooms.textContent = String(s.Bos ?? 0);
+    els.kpiOccupiedRooms.textContent = String(s.Dolu ?? 0);
+    els.kpiCleaningRooms.textContent = String(s.Temizlikte ?? 0);
+    els.kpiCheckins.textContent = els.badgeCheckinsCount.textContent = String(arrivals.length);
+    els.kpiCheckouts.textContent = els.badgeCheckoutsCount.textContent = String(movements.checkOuts.length);
     els.badgeOverdueCount.textContent = String(movements.overdueOrWalkIn.length);
 
-    renderOverviewCheckIns(movements.checkIns);
-    renderOverviewCheckOuts(movements.checkOuts);
-    renderOverviewOverdue(movements.overdueOrWalkIn);
+    renderTodayArrivals(arrivals);
+
+    renderTable(els.overviewCheckoutsBody, 5, movements.checkOuts, 'Bugün için planlanan çıkış bulunmuyor.', (item) => {
+      const name = `${item.firstName} ${item.lastName}`;
+      return row(
+        numCell(item.roomNumber || '—'), cell(name), numCell(`#${item.stayId}`), numCell(formatDate(item.plannedDate)),
+        cell(actionBtn('Check-out', 'secondary', (btn) => openCheckOutDialog(item.stayId, name, btn))),
+      );
+    });
+
+    renderTable(els.overviewOverdueBody, 6, movements.overdueOrWalkIn, 'Gecikmiş çıkış veya rezervasyonsuz aktif konaklama yok.', (item) => {
+      const name = `${item.firstName} ${item.lastName}`;
+      return row(
+        numCell(item.roomNumber || '—'), cell(name), cell(createBadge(item.category)),
+        numCell(formatDateTime(item.actualCheckIn)), numCell(formatDate(item.plannedCheckOut)),
+        cell(actionBtn('Check-out', 'secondary', (btn) => openCheckOutDialog(item.stayId, name, btn))),
+      );
+    });
   } catch (error) {
+    if (error?.stale) return;
     showStatus(error.message, 'error');
-    setTableState(els.overviewCheckinsBody, 5, 'Veriler yüklenemedi.');
+    setTableState(els.overviewCheckinsBody, 7, 'Veriler yüklenemedi.');
     setTableState(els.overviewCheckoutsBody, 5, 'Veriler yüklenemedi.');
     setTableState(els.overviewOverdueBody, 6, 'Veriler yüklenemedi.');
   }
+  await activeHoldsLoading;
 }
 
-function renderOverviewCheckIns(items) {
-  if (!items.length) {
-    setTableState(els.overviewCheckinsBody, 5, 'Bugün için bekleyen giriş bulunmuyor.');
-    return;
-  }
-  els.overviewCheckinsBody.textContent = '';
-  for (const item of items) {
-    const tr = document.createElement('tr');
-
-    const tdRoom = document.createElement('td');
-    tdRoom.className = 'num';
-    tdRoom.textContent = item.roomNumber || '—';
-
-    const tdGuest = document.createElement('td');
-    tdGuest.textContent = `${item.firstName} ${item.lastName}`;
-
-    const tdRes = document.createElement('td');
-    tdRes.className = 'num';
-    tdRes.textContent = `#${item.reservationId}`;
-
-    const tdDate = document.createElement('td');
-    tdDate.className = 'num';
-    tdDate.textContent = formatDate(item.plannedDate);
-
-    const tdAction = document.createElement('td');
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'btn btn-primary btn-sm';
-    btn.textContent = 'Check-in';
-    btn.addEventListener('click', () => triggerReservationCheckIn(item.reservationId, btn));
-    tdAction.append(btn);
-
-    tr.append(tdRoom, tdGuest, tdRes, tdDate, tdAction);
-    els.overviewCheckinsBody.append(tr);
-  }
+function renderTodayArrivals(items) {
+  renderTable(els.overviewCheckinsBody, 7, items, 'Bugün için geliş kaydı bulunmuyor.', (item) => {
+    const canCheckIn = item.status === 'Onaylandi' && item.reservationId != null && item.roomId != null
+      && item.stayId == null && !item.actualArrivalTime;
+    const arrivalDate = item.actualArrivalTime?.slice(0, 10) || item.plannedArrivalDate;
+    const buttons = canCheckIn ? [actionBtn(
+      'Check-in', 'primary', (btn) => triggerReservationCheckIn(item.reservationId, btn),
+      `${item.guestFullName}, ${item.reservationCode || 'rezervasyon'} için check-in`,
+    )] : [];
+    return row(
+      cell(item.guestFullName || '—'), numCell(item.roomNumber || '—'),
+      numCell(item.reservationCode || '—'), numCell(formatDate(arrivalDate)),
+      numCell(formatArrivalTime(item.actualArrivalTime)), cell(createBadge(item.status)), actionsCell(buttons),
+    );
+  });
 }
 
-function renderOverviewCheckOuts(items) {
-  if (!items.length) {
-    setTableState(els.overviewCheckoutsBody, 5, 'Bugün için planlanan çıkış bulunmuyor.');
-    return;
-  }
-  els.overviewCheckoutsBody.textContent = '';
-  for (const item of items) {
-    const tr = document.createElement('tr');
-
-    const tdRoom = document.createElement('td');
-    tdRoom.className = 'num';
-    tdRoom.textContent = item.roomNumber || '—';
-
-    const tdGuest = document.createElement('td');
-    tdGuest.textContent = `${item.firstName} ${item.lastName}`;
-
-    const tdStay = document.createElement('td');
-    tdStay.className = 'num';
-    tdStay.textContent = `#${item.stayId}`;
-
-    const tdDate = document.createElement('td');
-    tdDate.className = 'num';
-    tdDate.textContent = formatDate(item.plannedDate);
-
-    const tdAction = document.createElement('td');
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'btn btn-secondary btn-sm';
-    btn.textContent = 'Check-out';
-    btn.addEventListener('click', () => openCheckOutDialog(item.stayId, `${item.firstName} ${item.lastName}`, btn));
-    tdAction.append(btn);
-
-    tr.append(tdRoom, tdGuest, tdStay, tdDate, tdAction);
-    els.overviewCheckoutsBody.append(tr);
+async function loadOverviewActiveHolds() {
+  setTableState(els.overviewActiveHoldsBody, 6, 'Yükleniyor...');
+  try {
+    const data = await apiRequest('/reports/active-holds');
+    const items = data.items || [];
+    els.badgeActiveHoldsCount.textContent = String(items.length);
+    renderTable(els.overviewActiveHoldsBody, 6, items, 'Şu anda ayrılan oda bulunmuyor.', (hold) => {
+      const mins = Math.max(1, Math.ceil(Number(hold.remainingExclusiveSeconds || 0) / 60));
+      const lockBadge = Number(hold.activeViewers) > 1
+        ? el('span', 'badge badge-error', 'Çakışan ayırmalar')
+        : el('span', 'badge badge-warning', `En fazla ${mins} dk kaldı`);
+      return row(
+        numCell(hold.roomNumber || '—'), cell(hold.roomTypeName || '—'),
+        cell(`${hold.firstName} ${hold.lastName}`),
+        numCell(`${formatDate(hold.checkIn)} – ${formatDate(hold.checkOut)}`),
+        numCell(formatCurrency(hold.totalPrice)), cell(lockBadge),
+      );
+    });
+  } catch (error) {
+    if (error?.stale) return;
+    els.badgeActiveHoldsCount.textContent = '—';
+    setTableState(els.overviewActiveHoldsBody, 6, 'Aktif oda seçimleri yüklenemedi. Yenile ile tekrar deneyebilirsiniz.');
   }
 }
 
-function renderOverviewOverdue(items) {
-  if (!items.length) {
-    setTableState(els.overviewOverdueBody, 6, 'Gecikmiş çıkış veya rezervasyonsuz aktif konaklama yok.');
-    return;
-  }
-  els.overviewOverdueBody.textContent = '';
-  for (const item of items) {
-    const tr = document.createElement('tr');
-
-    const tdRoom = document.createElement('td');
-    tdRoom.className = 'num';
-    tdRoom.textContent = item.roomNumber || '—';
-
-    const tdGuest = document.createElement('td');
-    tdGuest.textContent = `${item.firstName} ${item.lastName}`;
-
-    const tdCat = document.createElement('td');
-    tdCat.append(createBadge(item.category));
-
-    const tdIn = document.createElement('td');
-    tdIn.className = 'num';
-    tdIn.textContent = formatDateTime(item.actualCheckIn);
-
-    const tdOut = document.createElement('td');
-    tdOut.className = 'num';
-    tdOut.textContent = formatDate(item.plannedCheckOut);
-
-    const tdAction = document.createElement('td');
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'btn btn-secondary btn-sm';
-    btn.textContent = 'Check-out';
-    btn.addEventListener('click', () => openCheckOutDialog(item.stayId, `${item.firstName} ${item.lastName}`, btn));
-    tdAction.append(btn);
-
-    tr.append(tdRoom, tdGuest, tdCat, tdIn, tdOut, tdAction);
-    els.overviewOverdueBody.append(tr);
-  }
-}
-
-/* --- Rooms & Room Types --- */
+/* 6. Odalar ve Oda Türleri Sekmesi */
 async function loadRoomsAndTypes() {
   setTableState(els.roomsBody, 6, 'Yükleniyor...');
-  setTableState(els.roomTypesBody, 6, 'Yükleniyor...');
-  const statusFilter = els.roomFilterStatus.value;
-  const query = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : '';
+  setTableState(els.roomTypesBody, 7, 'Yükleniyor...');
+  const query = els.roomFilterStatus.value ? `?status=${encodeURIComponent(els.roomFilterStatus.value)}` : '';
 
   try {
-    const [roomsRes, typesRes] = await Promise.all([
-      apiRequest(`/rooms${query}`),
-      apiRequest('/room-types'),
-    ]);
-
+    const [roomsRes, typesRes] = await Promise.all([apiRequest(`/rooms${query}`), apiRequest('/room-types')]);
     state.rooms = roomsRes.items || [];
     state.roomTypes = typesRes.items || [];
     renderRooms(state.rooms);
     renderRoomTypes(state.roomTypes);
     populateRoomTypeSelects();
   } catch (error) {
+    if (error?.stale) return;
     showStatus(error.message, 'error');
     setTableState(els.roomsBody, 6, 'Odalar yüklenemedi.');
-    setTableState(els.roomTypesBody, 6, 'Oda türleri yüklenemedi.');
+    setTableState(els.roomTypesBody, 7, 'Oda türleri yüklenemedi.');
   }
 }
 
 function populateRoomTypeSelects() {
-  const selects = [els.roomTypeSelect, els.availRoomType];
-  for (const select of selects) {
-    const current = select.value;
-    select.textContent = '';
-    for (const rt of state.roomTypes) {
-      const option = document.createElement('option');
-      option.value = String(rt.id);
-      option.textContent = `${rt.name} (${formatCurrency(rt.defaultPrice)})`;
-      select.append(option);
-    }
-    if (current) {
-      select.value = current;
-    }
+  for (const select of [els.roomTypeSelect, els.availRoomType]) {
+    fillSelect(select, state.roomTypes, (rt) => rt.id, (rt) => `${rt.name} (${formatCurrency(rt.defaultPrice)})`);
   }
 }
 
 function renderRooms(items) {
-  if (!items.length) {
-    setTableState(els.roomsBody, 6, 'Seçilen kritere uygun oda bulunamadı.');
-    return;
-  }
-  els.roomsBody.textContent = '';
   const statuses = ['Bos', 'Dolu', 'Temizlikte', 'Tadilatta', 'Arizali'];
-
-  for (const room of items) {
-    const tr = document.createElement('tr');
-
-    const tdNum = document.createElement('td');
-    tdNum.className = 'num';
-    tdNum.textContent = room.roomNumber;
-
-    const tdFloor = document.createElement('td');
-    tdFloor.className = 'num';
-    tdFloor.textContent = String(room.floor);
-
-    const tdType = document.createElement('td');
-    tdType.textContent = room.roomTypeName;
-
-    const tdView = document.createElement('td');
-    tdView.textContent = room.view || '—';
-
-    const tdStatus = document.createElement('td');
-    tdStatus.append(createBadge(room.status));
-
-    const tdUpdate = document.createElement('td');
-    const wrap = document.createElement('div');
-    wrap.className = 'row-actions';
-
-    const select = document.createElement('select');
-    select.className = 'inline-select';
+  renderTable(els.roomsBody, 6, items, 'Seçilen kritere uygun oda bulunamadı.', (room) => {
+    const select = el('select', 'inline-select');
     select.setAttribute('aria-label', `Oda ${room.roomNumber} durumu`);
-    for (const st of statuses) {
-      const opt = document.createElement('option');
-      opt.value = st;
-      opt.textContent = STATUS_META[st]?.label || st;
-      if (st === room.status) opt.selected = true;
-      select.append(opt);
-    }
+    fillSelect(select, statuses, (st) => st, (st) => STATUS_META[st]?.[0] || st);
+    select.value = room.status;
 
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'btn btn-secondary btn-sm';
-    btn.textContent = 'Kaydet';
-    btn.addEventListener('click', async () => {
-      btn.disabled = true;
-      try {
-        await apiRequest(`/rooms/${room.id}/status`, {
-          method: 'PATCH',
-          body: { status: select.value },
-        });
+    const controls = [
+      select,
+      actionBtn('Kaydet', 'secondary', (btn) => runRowAction(btn, async () => {
+        await apiRequest(`/rooms/${room.id}/status`, { method: 'PATCH', body: { status: select.value } });
         showStatus(`Oda ${room.roomNumber} durumu güncellendi.`, 'success');
         await loadRoomsAndTypes();
-      } catch (error) {
-        showStatus(error.message, 'error');
-      } finally {
-        btn.disabled = false;
-      }
-    });
+      })),
+    ];
+    if (isManager()) {
+      controls.push(actionBtn('Düzenle', 'secondary', (btn) => openEditRoomDialog(room, btn), `Oda ${room.roomNumber} kaydını düzenle`));
+      controls.push(actionBtn('Sil', 'danger', (btn) => confirmDelete({
+        message: `Oda ${room.roomNumber} kaydını silmek istediğinize emin misiniz?`,
+        path: `/rooms/${room.id}`,
+        successMessage: `Oda ${room.roomNumber} silindi.`,
+        reload: loadRoomsAndTypes,
+        btn,
+      }), `Oda ${room.roomNumber} kaydını sil`));
+    }
 
-    wrap.append(select, btn);
-    tdUpdate.append(wrap);
-
-    tr.append(tdNum, tdFloor, tdType, tdView, tdStatus, tdUpdate);
-    els.roomsBody.append(tr);
-  }
+    return row(
+      numCell(room.roomNumber), numCell(String(room.floor)), cell(room.roomTypeName),
+      cell(room.view || '—'), cell(createBadge(room.status)), actionsCell(controls),
+    );
+  });
 }
 
 function renderRoomTypes(items) {
-  if (!items.length) {
-    setTableState(els.roomTypesBody, 6, 'Henüz oda türü kaydı yok.');
-    return;
+  renderTable(els.roomTypesBody, 7, items, 'Henüz oda türü kaydı yok.', (rt) => {
+    const buttons = isManager() ? [
+      actionBtn('Düzenle / Fiyat', 'secondary', (btn) => openEditRoomTypeDialog(rt, btn), `${rt.name} oda türünü düzenle`),
+      actionBtn('Dahil Ekstralar', 'secondary', (btn) => openIncludedServicesDialog(rt, btn), `${rt.name} dahil ekstralarını seç`),
+      actionBtn('Sil', 'danger', (btn) => confirmDelete({
+        message: `"${rt.name}" oda türünü silmek istediğinize emin misiniz?`,
+        path: `/room-types/${rt.id}`,
+        successMessage: `"${rt.name}" oda türü silindi.`,
+        reload: loadRoomsAndTypes,
+        btn,
+      }), `${rt.name} oda türünü sil`),
+    ] : [];
+
+    return row(
+      cell(rt.name), numCell(`${rt.capacity} kişi`), numCell(String(rt.bedCount)),
+      numCell(rt.squareMeters ? `${rt.squareMeters} m²` : '—'), numCell(formatCurrency(rt.defaultPrice)),
+      cell(rt.description || '—'), actionsCell(buttons),
+    );
+  });
+}
+
+function pickChangedFields(initial, next) {
+  const diff = {};
+  for (const [key, val] of Object.entries(next)) {
+    if (initial[key] !== val) diff[key] = val;
   }
-  els.roomTypesBody.textContent = '';
-  for (const rt of items) {
-    const tr = document.createElement('tr');
+  return diff;
+}
 
-    const tdName = document.createElement('td');
-    tdName.textContent = rt.name;
+function openEditRoomDialog(room, trigger) {
+  const statuses = ['Bos', 'Dolu', 'Temizlikte', 'Tadilatta', 'Arizali'];
+  const initial = {
+    roomTypeId: Number(room.roomTypeId),
+    roomNumber: String(room.roomNumber || ''),
+    floor: Number(room.floor),
+    status: String(room.status || 'Bos'),
+    view: room.view ? String(room.view) : null,
+    smokingAllowed: Boolean(room.smokingAllowed),
+  };
 
-    const tdCap = document.createElement('td');
-    tdCap.className = 'num';
-    tdCap.textContent = `${rt.capacity} kişi`;
+  openDialog({
+    title: `Oda Düzenle — Oda ${room.roomNumber}`,
+    submitLabel: 'Kaydet',
+    trigger,
+    fields: [
+      { id: 'dlg-room-number', name: 'roomNumber', label: 'Oda numarası', type: 'text', value: room.roomNumber, required: true },
+      {
+        id: 'dlg-room-type', name: 'roomTypeId', label: 'Oda türü', type: 'select', required: true,
+        value: room.roomTypeId,
+        options: state.roomTypes.map((rt) => ({ value: rt.id, label: `${rt.name} (${formatCurrency(rt.defaultPrice)})` })),
+      },
+      { id: 'dlg-room-floor', name: 'floor', label: 'Kat', type: 'number', min: -5, max: 200, value: room.floor, required: true },
+      { id: 'dlg-room-view', name: 'view', label: 'Manzara (isteğe bağlı)', type: 'text', value: room.view || '', placeholder: 'Deniz, Şehir' },
+      {
+        id: 'dlg-room-status', name: 'status', label: 'Durum', type: 'select', required: true,
+        value: room.status,
+        options: statuses.map((st) => ({ value: st, label: STATUS_META[st]?.[0] || st })),
+      },
+      { id: 'dlg-room-smoking', name: 'smokingAllowed', label: 'Sigara içilebilir', type: 'checkbox', checked: Boolean(room.smokingAllowed) },
+    ],
+    async onSubmit(fd) {
+      const next = {
+        roomTypeId: Number(fd.get('roomTypeId')),
+        roomNumber: trimVal(fd, 'roomNumber'),
+        floor: Number(fd.get('floor')),
+        status: String(fd.get('status')),
+        view: trimVal(fd, 'view') || null,
+        smokingAllowed: $('dlg-room-smoking')?.checked || false,
+      };
+      const diff = pickChangedFields(initial, next);
+      if (!Object.keys(diff).length) {
+        showStatus('Oda bilgilerinde değişiklik yapılmadı.', 'info');
+        return;
+      }
+      await apiRequest(`/rooms/${room.id}`, { method: 'PATCH', body: diff });
+      showStatus(`Oda ${next.roomNumber} bilgileri güncellendi.`, 'success');
+      await loadRoomsAndTypes();
+    },
+  });
+}
 
-    const tdBed = document.createElement('td');
-    tdBed.className = 'num';
-    tdBed.textContent = String(rt.bedCount);
+function openEditRoomTypeDialog(rt, trigger) {
+  const initial = {
+    name: String(rt.name || ''),
+    defaultPrice: Number(rt.defaultPrice),
+    capacity: Number(rt.capacity),
+    bedCount: Number(rt.bedCount),
+    squareMeters: rt.squareMeters !== null && rt.squareMeters !== undefined ? Number(rt.squareMeters) : null,
+    description: rt.description ? String(rt.description) : null,
+  };
 
-    const tdSqm = document.createElement('td');
-    tdSqm.className = 'num';
-    tdSqm.textContent = rt.squareMeters ? `${rt.squareMeters} m²` : '—';
+  openDialog({
+    title: `Oda Türü & Fiyat Düzenle — ${rt.name}`,
+    submitLabel: 'Kaydet',
+    notice: `Bu değişiklik ${rt.name} tipindeki tüm odaları etkiler.`,
+    trigger,
+    fields: [
+      { id: 'dlg-rt-name', name: 'name', label: 'Tür adı', type: 'text', value: rt.name, required: true },
+      { id: 'dlg-rt-price', name: 'defaultPrice', label: 'Varsayılan gecelik fiyat (TRY)', type: 'number', min: 1, step: '0.01', value: rt.defaultPrice, required: true },
+      { id: 'dlg-rt-capacity', name: 'capacity', label: 'Kapasite (kişi)', type: 'number', min: 1, max: 20, value: rt.capacity, required: true },
+      { id: 'dlg-rt-beds', name: 'bedCount', label: 'Yatak sayısı', type: 'number', min: 1, max: 20, value: rt.bedCount, required: true },
+      { id: 'dlg-rt-sqm', name: 'squareMeters', label: 'Metrekare (isteğe bağlı)', type: 'number', min: 1, max: 1000, value: rt.squareMeters ?? '' },
+      { id: 'dlg-rt-desc', name: 'description', label: 'Açıklama (isteğe bağlı)', type: 'textarea', value: rt.description || '', maxlength: 1000 },
+    ],
+    async onSubmit(fd) {
+      const sqmRaw = trimVal(fd, 'squareMeters');
+      const descRaw = trimVal(fd, 'description');
+      const next = {
+        name: trimVal(fd, 'name'),
+        defaultPrice: Number(fd.get('defaultPrice')),
+        capacity: Number(fd.get('capacity')),
+        bedCount: Number(fd.get('bedCount')),
+        squareMeters: sqmRaw ? Number(sqmRaw) : null,
+        description: descRaw || null,
+      };
+      const diff = pickChangedFields(initial, next);
+      if (!Object.keys(diff).length) {
+        showStatus('Oda türü bilgilerinde değişiklik yapılmadı.', 'info');
+        return;
+      }
+      await apiRequest(`/room-types/${rt.id}`, { method: 'PATCH', body: diff });
+      showStatus(`"${next.name}" oda türü güncellendi.`, 'success');
+      await loadRoomsAndTypes();
+    },
+  });
+}
 
-    const tdPrice = document.createElement('td');
-    tdPrice.className = 'num';
-    tdPrice.textContent = formatCurrency(rt.defaultPrice);
+async function openIncludedServicesDialog(rt, trigger) {
+  trigger.disabled = true;
+  try {
+    const [servicesRes, includedRes] = await Promise.all([
+      apiRequest('/extra-services'),
+      apiRequest(`/room-types/${rt.id}/included-services`),
+    ]);
+    const allServices = servicesRes.items || [];
+    const selectedIds = new Set((includedRes.serviceIds || []).map(Number));
 
-    const tdDesc = document.createElement('td');
-    tdDesc.textContent = rt.description || '—';
-
-    tr.append(tdName, tdCap, tdBed, tdSqm, tdPrice, tdDesc);
-    els.roomTypesBody.append(tr);
+    openDialog({
+      title: `Dahil Ekstralar — ${rt.name}`,
+      submitLabel: 'Ekstraları kaydet',
+      notice: `Bu değişiklik ${rt.name} tipindeki tüm odaları etkiler. Seçilen ekstralar konaklamaya ücretsiz dahil gösterilir.`,
+      trigger,
+      fields: [
+        {
+          name: 'serviceIds',
+          label: 'Oda fiyatına dahil ücretsiz ekstralar',
+          type: 'checkboxGroup',
+          emptyText: 'Tanımlı ekstra hizmet bulunamadı.',
+          options: allServices.map((svc) => ({
+            value: svc.id,
+            label: `${svc.name} (${svc.category} · ${formatCurrency(svc.unitPrice)})`,
+            checked: selectedIds.has(Number(svc.id)),
+          })),
+        },
+      ],
+      async onSubmit(fd) {
+        const serviceIds = fd.getAll('serviceIds').map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0);
+        await apiRequest(`/room-types/${rt.id}/included-services`, {
+          method: 'PUT',
+          body: { serviceIds },
+        });
+        showStatus(`"${rt.name}" için dahil ekstralar güncellendi.`, 'success');
+        await loadRoomsAndTypes();
+      },
+    });
+  } catch (error) {
+    handleError(error);
+  } finally {
+    trigger.disabled = false;
   }
 }
 
-/* --- Guests --- */
+/* 7. Misafirler Sekmesi */
 async function loadGuests(search = '') {
-  setTableState(els.guestsBody, 6, 'Yükleniyor...');
-  const query = search ? `?search=${encodeURIComponent(search)}` : '';
+  setTableState(els.guestsBody, 7, 'Yükleniyor...');
+  const query = search ? `?search=${encodeURIComponent(search)}&limit=100` : '?limit=100';
   try {
     const data = await apiRequest(`/guests${query}`);
     state.guests = data.items || [];
     els.badgeGuestsCount.textContent = String(state.guests.length);
     renderGuests(state.guests);
   } catch (error) {
+    if (error?.stale) return;
     showStatus(error.message, 'error');
-    setTableState(els.guestsBody, 6, 'Misafir listesi yüklenemedi.');
+    setTableState(els.guestsBody, 7, 'Misafir listesi yüklenemedi.');
   }
 }
 
 function renderGuests(items) {
-  if (!items.length) {
-    setTableState(els.guestsBody, 6, 'Arama kriterine uygun misafir bulunamadı.');
-    return;
-  }
-  els.guestsBody.textContent = '';
-  for (const guest of items) {
-    const tr = document.createElement('tr');
+  renderTable(els.guestsBody, 7, items, 'Arama kriterine uygun misafir bulunamadı.', (guest) => {
+    const fullName = `${guest.firstName} ${guest.lastName}`;
+    const buttons = [actionBtn('Düzenle / Kara Liste', 'secondary', (btn) => openEditGuestDialog(guest, btn))];
+    if (isManager()) {
+      buttons.push(actionBtn('Sil', 'danger', (btn) => confirmDelete({
+        message: `${fullName} (#${guest.id}) kaydını silmek istediğinize emin misiniz?`,
+        path: `/guests/${guest.id}`,
+        successMessage: `Misafir #${guest.id} silindi.`,
+        reload: () => loadGuests(els.guestSearchInput.value.trim()),
+        btn,
+      }), `${fullName} kaydını sil`));
+    }
 
-    const tdId = document.createElement('td');
-    tdId.className = 'num';
-    tdId.textContent = `#${guest.id}`;
-
-    const tdName = document.createElement('td');
-    tdName.textContent = `${guest.firstName} ${guest.lastName}`;
-
-    const tdPhone = document.createElement('td');
-    tdPhone.className = 'num';
-    tdPhone.textContent = guest.phone;
-
-    const tdEmail = document.createElement('td');
-    tdEmail.textContent = guest.email || '—';
-
-    const tdNat = document.createElement('td');
-    tdNat.textContent = guest.nationality || 'T.C.';
-
-    const tdStatus = document.createElement('td');
-    tdStatus.append(
-      guest.blacklisted
-        ? createBadge('Arizali', 'Kara Liste')
-        : createBadge('Onaylandi', 'Aktif'),
+    return row(
+      numCell(`#${guest.id}`), cell(fullName), numCell(guest.phone), cell(guest.email || '—'),
+      cell(guest.nationality || 'T.C.'),
+      cell(guest.blacklisted ? createBadge('Arizali', 'Kara Liste') : createBadge('Onaylandi', 'Aktif')),
+      actionsCell(buttons),
     );
-
-    tr.append(tdId, tdName, tdPhone, tdEmail, tdNat, tdStatus);
-    els.guestsBody.append(tr);
-  }
+  });
 }
 
-/* --- Reservations --- */
+function openEditGuestDialog(guest, trigger) {
+  openDialog({
+    title: `Misafir Düzenle — ${guest.firstName} ${guest.lastName} (#${guest.id})`,
+    submitLabel: 'Kaydet',
+    trigger,
+    fields: [
+      { id: 'dlg-guest-phone', name: 'phone', label: 'Telefon', type: 'tel', required: true, value: guest.phone || '' },
+      { id: 'dlg-guest-email', name: 'email', label: 'E-posta (isteğe bağlı)', type: 'email', value: guest.email || '' },
+      {
+        id: 'dlg-guest-bl', name: 'blacklisted', label: 'Kara liste durumu', type: 'select',
+        value: String(Boolean(guest.blacklisted)),
+        options: [{ value: 'false', label: 'Aktif (Kara listede değil)' }, { value: 'true', label: 'Kara Liste' }],
+      },
+      {
+        id: 'dlg-guest-bl-reason', name: 'blacklistReason', label: 'Kara liste nedeni (isteğe bağlı)',
+        type: 'text', value: guest.blacklistReason || '', placeholder: 'Kara listeye alınma gerekçesi',
+      },
+    ],
+    async onSubmit(fd) {
+      const blacklisted = fd.get('blacklisted') === 'true';
+      await apiRequest(`/guests/${guest.id}`, {
+        method: 'PATCH',
+        body: {
+          phone: trimVal(fd, 'phone'),
+          email: trimVal(fd, 'email') || null,
+          blacklisted,
+          blacklistReason: blacklisted ? (trimVal(fd, 'blacklistReason') || null) : null,
+        },
+      });
+      showStatus(`${guest.firstName} ${guest.lastName} bilgileri güncellendi.`, 'success');
+      await loadGuests(els.guestSearchInput.value.trim());
+    },
+  });
+}
+
+/* 8. Rezervasyonlar Sekmesi */
 async function loadReservationsTab() {
   if (!els.availCheckIn.value) {
-    els.availCheckIn.value = todayIso(0);
-    els.availCheckOut.value = todayIso(2);
-    els.resCheckIn.value = todayIso(0);
-    els.resCheckOut.value = todayIso(2);
+    els.availCheckIn.value = els.resCheckIn.value = todayIso(0);
+    els.availCheckOut.value = els.resCheckOut.value = todayIso(2);
   }
-
   setTableState(els.reservationsBody, 8, 'Yükleniyor...');
-  const statusFilter = els.reservationFilterStatus.value;
-  const query = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : '';
+  const query = els.reservationFilterStatus.value ? `?status=${encodeURIComponent(els.reservationFilterStatus.value)}` : '';
 
   try {
     const [resData, typesRes, roomsRes, guestsRes] = await Promise.all([
@@ -763,186 +863,84 @@ async function loadReservationsTab() {
       apiRequest('/rooms'),
       apiRequest('/guests?limit=100'),
     ]);
-
     state.roomTypes = typesRes.items || [];
     state.rooms = roomsRes.items || [];
     state.guests = guestsRes.items || [];
     populateRoomTypeSelects();
-    populateReservationSelects();
+    fillSelect(els.resGuestSelect, state.guests, (g) => g.id, (g) => `${g.firstName} ${g.lastName} (${g.phone})`);
+    fillSelect(els.resRoomSelect, state.rooms, (r) => r.id, (r) => `Oda ${r.roomNumber} · ${r.roomTypeName}`);
 
     const items = resData.items || [];
     els.badgeReservationsCount.textContent = String(items.length);
     renderReservations(items);
   } catch (error) {
+    if (error?.stale) return;
     showStatus(error.message, 'error');
     setTableState(els.reservationsBody, 8, 'Rezervasyonlar yüklenemedi.');
   }
 }
 
-function populateReservationSelects() {
-  const prevGuest = els.resGuestSelect.value;
-  els.resGuestSelect.textContent = '';
-  for (const guest of state.guests) {
-    const opt = document.createElement('option');
-    opt.value = String(guest.id);
-    opt.textContent = `${guest.firstName} ${guest.lastName} (${guest.phone})`;
-    els.resGuestSelect.append(opt);
-  }
-  if (prevGuest) els.resGuestSelect.value = prevGuest;
-
-  const prevRoom = els.resRoomSelect.value;
-  els.resRoomSelect.textContent = '';
-  for (const room of state.rooms) {
-    const opt = document.createElement('option');
-    opt.value = String(room.id);
-    opt.textContent = `Oda ${room.roomNumber} · ${room.roomTypeName}`;
-    els.resRoomSelect.append(opt);
-  }
-  if (prevRoom) els.resRoomSelect.value = prevRoom;
-}
-
 function renderReservations(items) {
-  if (!items.length) {
-    setTableState(els.reservationsBody, 8, 'Kayıtlı rezervasyon bulunamadı.');
-    return;
-  }
-  els.reservationsBody.textContent = '';
-
-  for (const res of items) {
-    const tr = document.createElement('tr');
-
-    const tdCode = document.createElement('td');
-    tdCode.className = 'num';
-    tdCode.textContent = res.reservationCode || `#${res.id}`;
-
-    const tdGuest = document.createElement('td');
-    tdGuest.textContent = res.guestName || `${res.guestFirstName || ''} ${res.guestLastName || ''}`.trim() || `#${res.guestId}`;
-
-    const tdRoom = document.createElement('td');
-    tdRoom.className = 'num';
-    tdRoom.textContent = res.roomNumber || (res.roomId ? `#${res.roomId}` : '—');
-
-    const tdIn = document.createElement('td');
-    tdIn.className = 'num';
-    tdIn.textContent = formatDate(res.checkIn);
-
-    const tdOut = document.createElement('td');
-    tdOut.className = 'num';
-    tdOut.textContent = formatDate(res.checkOut);
-
-    const tdTotal = document.createElement('td');
-    tdTotal.className = 'num';
-    tdTotal.textContent = formatCurrency(res.totalAmount ?? res.totalPrice);
-
-    const tdStatus = document.createElement('td');
-    tdStatus.append(createBadge(res.status));
-
-    const tdActions = document.createElement('td');
-    const actions = document.createElement('div');
-    actions.className = 'row-actions';
-
+  renderTable(els.reservationsBody, 8, items, 'Kayıtlı rezervasyon bulunamadı.', (res) => {
+    const code = res.reservationCode || `#${res.id}`;
+    const guestLabel = res.guestName || `${res.guestFirstName || ''} ${res.guestLastName || ''}`.trim() || `#${res.guestId}`;
+    const buttons = [];
     if (res.status === 'Beklemede') {
-      const approveBtn = document.createElement('button');
-      approveBtn.type = 'button';
-      approveBtn.className = 'btn btn-primary btn-sm';
-      approveBtn.textContent = 'Onayla';
-      approveBtn.setAttribute('aria-label', `${res.reservationCode || '#' + res.id} rezervasyonunu onayla`);
-      approveBtn.addEventListener('click', () => approveReservation(res.id, approveBtn));
-      actions.append(approveBtn);
+      buttons.push(actionBtn('Onayla', 'primary', (btn) => approveReservation(res.id, btn), `${code} rezervasyonunu onayla`));
     }
-
     if (res.status === 'Onaylandi') {
-      const checkInBtn = document.createElement('button');
-      checkInBtn.type = 'button';
-      checkInBtn.className = 'btn btn-primary btn-sm';
-      checkInBtn.textContent = 'Check-in';
-      checkInBtn.addEventListener('click', () => triggerReservationCheckIn(res.id, checkInBtn));
-      actions.append(checkInBtn);
+      buttons.push(actionBtn('Check-in', 'primary', (btn) => triggerReservationCheckIn(res.id, btn)));
     }
-
     if (res.status === 'Onaylandi' || res.status === 'Beklemede') {
-      const cancelBtn = document.createElement('button');
-      cancelBtn.type = 'button';
-      cancelBtn.className = 'btn btn-danger btn-sm';
-      cancelBtn.textContent = 'İptal';
-      cancelBtn.addEventListener('click', () => cancelReservation(res.id, cancelBtn));
-      actions.append(cancelBtn);
+      buttons.push(actionBtn('İptal', 'danger', (btn) => cancelReservation(res.id, btn)));
     }
 
-    if (!actions.childElementCount) {
-      actions.textContent = '—';
-    }
-
-    tdActions.append(actions);
-    tr.append(tdCode, tdGuest, tdRoom, tdIn, tdOut, tdTotal, tdStatus, tdActions);
-    els.reservationsBody.append(tr);
-  }
+    return row(
+      numCell(code), cell(guestLabel), numCell(res.roomNumber || (res.roomId ? `#${res.roomId}` : '—')),
+      numCell(formatDate(res.checkIn)), numCell(formatDate(res.checkOut)),
+      numCell(formatCurrency(res.totalAmount ?? res.totalPrice)), cell(createBadge(res.status)), actionsCell(buttons),
+    );
+  });
 }
 
-async function triggerReservationCheckIn(reservationId, button) {
-  button.disabled = true;
-  try {
-    await apiRequest('/stays/check-in', {
-      method: 'POST',
-      body: { reservationId: Number(reservationId) },
-    });
+function triggerReservationCheckIn(reservationId, button) {
+  return runRowAction(button, async () => {
+    await apiRequest('/stays/check-in', { method: 'POST', body: { reservationId: Number(reservationId) } });
     showStatus(`Rezervasyon #${reservationId} için check-in tamamlandı.`, 'success');
-    if (state.activeTab === 'overview') {
-      await loadOverview();
-    } else if (state.activeTab === 'reservations') {
-      await loadReservationsTab();
-    }
-  } catch (error) {
-    showStatus(error.message, 'error');
-  } finally {
-    button.disabled = false;
-  }
+    if (state.activeTab === 'overview') await loadOverview();
+    else if (state.activeTab === 'reservations') await loadReservationsTab();
+  });
 }
 
-async function cancelReservation(reservationId, button) {
-  if (button.disabled) return;
-  const actionButtons = reservationActionButtons(button);
-  for (const actionButton of actionButtons) actionButton.disabled = true;
-  try {
+function cancelReservation(reservationId, button) {
+  return runRowAction(button, async () => {
     await apiRequest(`/reservations/${reservationId}/cancel`, { method: 'POST' });
     showStatus(`Rezervasyon #${reservationId} iptal edildi.`, 'success');
     await loadReservationsTab();
-  } catch (error) {
-    showStatus(error.message, 'error');
-  } finally {
-    for (const actionButton of actionButtons) actionButton.disabled = false;
-  }
+  });
 }
 
-function reservationActionButtons(button) {
-  return button.closest('td')?.querySelectorAll('button') || [button];
+function approveReservation(reservationId, button) {
+  return runRowAction(button, async () => {
+    button.textContent = 'Onaylanıyor…';
+    try {
+      await apiRequest(`/reservations/${encodeURIComponent(reservationId)}/approve`, { method: 'POST' });
+      showStatus(`Rezervasyon #${reservationId} onaylandı.`, 'success');
+      await loadReservationsTab();
+    } catch (error) {
+      if (error.status === 409) await loadReservationsTab();
+      throw error;
+    } finally {
+      button.textContent = 'Onayla';
+    }
+  });
 }
 
-async function approveReservation(reservationId, button) {
-  if (button.disabled) return;
-  // Aynı satırda onay ve iptal isteklerinin birlikte gönderilmesini önle.
-  const actionButtons = reservationActionButtons(button);
-  for (const actionButton of actionButtons) actionButton.disabled = true;
-  button.textContent = 'Onaylanıyor…';
-  try {
-    await apiRequest(`/reservations/${encodeURIComponent(reservationId)}/approve`, { method: 'POST' });
-    showStatus(`Rezervasyon #${reservationId} onaylandı.`, 'success');
-    await loadReservationsTab();
-  } catch (error) {
-    if (error.status === 409) await loadReservationsTab();
-    showStatus(error.message, 'error');
-  } finally {
-    button.textContent = 'Onayla';
-    for (const actionButton of actionButtons) actionButton.disabled = false;
-  }
-}
-
-/* --- Stays & Payments --- */
+/* 9. Konaklama ve Ödeme Sekmesi */
 async function loadStaysTab() {
   setTableState(els.staysBody, 7, 'Yükleniyor...');
   setTableState(els.paymentsBody, 7, 'Yükleniyor...');
-  const statusFilter = els.stayFilterStatus.value;
-  const query = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : '';
+  const query = els.stayFilterStatus.value ? `?status=${encodeURIComponent(els.stayFilterStatus.value)}` : '';
 
   try {
     const [staysRes, paymentsRes, servicesRes] = await Promise.all([
@@ -950,13 +948,13 @@ async function loadStaysTab() {
       apiRequest('/payments?limit=25'),
       apiRequest('/stays/extra-services'),
     ]);
-
     state.extraServices = servicesRes.items || [];
     const stays = staysRes.items || [];
     els.badgeStaysCount.textContent = String(stays.length);
     renderStays(stays);
     renderPayments(paymentsRes.items || []);
   } catch (error) {
+    if (error?.stale) return;
     showStatus(error.message, 'error');
     setTableState(els.staysBody, 7, 'Konaklamalar yüklenemedi.');
     setTableState(els.paymentsBody, 7, 'Ödemeler yüklenemedi.');
@@ -964,152 +962,155 @@ async function loadStaysTab() {
 }
 
 function renderStays(items) {
-  if (!items.length) {
-    setTableState(els.staysBody, 7, 'Seçilen kritere uygun konaklama bulunamadı.');
-    return;
-  }
-  els.staysBody.textContent = '';
-
-  for (const stay of items) {
-    const tr = document.createElement('tr');
+  renderTable(els.staysBody, 7, items, 'Seçilen kritere uygun konaklama bulunamadı.', (stay) => {
     const guestLabel = stay.guestName || `${stay.guestFirstName || ''} ${stay.guestLastName || ''}`.trim() || `#${stay.guestId}`;
-
-    const tdId = document.createElement('td');
-    tdId.className = 'num';
-    tdId.textContent = `#${stay.id}`;
-
-    const tdRoom = document.createElement('td');
-    tdRoom.className = 'num';
-    tdRoom.textContent = stay.roomNumber || `#${stay.roomId}`;
-
-    const tdGuest = document.createElement('td');
-    tdGuest.textContent = guestLabel;
-
-    const tdIn = document.createElement('td');
-    tdIn.className = 'num';
-    tdIn.textContent = formatDateTime(stay.actualCheckIn);
-
-    const tdOut = document.createElement('td');
-    tdOut.className = 'num';
-    tdOut.textContent = formatDateTime(stay.actualCheckOut);
-
-    const tdStatus = document.createElement('td');
-    tdStatus.append(createBadge(stay.status));
-
-    const tdActions = document.createElement('td');
-    const actions = document.createElement('div');
-    actions.className = 'row-actions';
-
+    const buttons = [actionBtn('Detay / Adisyon', 'secondary', (btn) => openStayDetailDialog(stay.id, guestLabel, btn))];
     if (stay.status === 'DevamEdiyor') {
-      const srvBtn = document.createElement('button');
-      srvBtn.type = 'button';
-      srvBtn.className = 'btn btn-secondary btn-sm';
-      srvBtn.textContent = 'Ek Hizmet Ekle';
-      srvBtn.addEventListener('click', () => openAddServiceDialog(stay.id, guestLabel, srvBtn));
-
-      const payBtn = document.createElement('button');
-      payBtn.type = 'button';
-      payBtn.className = 'btn btn-secondary btn-sm';
-      payBtn.textContent = 'Ödeme Al';
-      payBtn.addEventListener('click', () => openPaymentDialog(stay.id, stay.reservationId, guestLabel, payBtn));
-
-      const outBtn = document.createElement('button');
-      outBtn.type = 'button';
-      outBtn.className = 'btn btn-primary btn-sm';
-      outBtn.textContent = 'Check-out';
-      outBtn.addEventListener('click', () => openCheckOutDialog(stay.id, guestLabel, outBtn));
-
-      actions.append(srvBtn, payBtn, outBtn);
-    } else {
-      actions.textContent = '—';
+      buttons.push(
+        actionBtn('Ek Hizmet Ekle', 'secondary', (btn) => openAddServiceDialog(stay.id, guestLabel, btn)),
+        actionBtn('Ödeme Al', 'secondary', (btn) => openPaymentDialog(stay.id, stay.reservationId, guestLabel, btn)),
+        actionBtn('Check-out', 'primary', (btn) => openCheckOutDialog(stay.id, guestLabel, btn)),
+      );
     }
 
-    tdActions.append(actions);
-    tr.append(tdId, tdRoom, tdGuest, tdIn, tdOut, tdStatus, tdActions);
-    els.staysBody.append(tr);
-  }
+    return row(
+      numCell(`#${stay.id}`), numCell(stay.roomNumber || `#${stay.roomId}`), cell(guestLabel),
+      numCell(formatDateTime(stay.checkInTime ?? stay.actualCheckIn)),
+      numCell(formatDateTime(stay.checkOutTime ?? stay.actualCheckOut)),
+      cell(createBadge(stay.status)), actionsCell(buttons),
+    );
+  });
 }
 
 function renderPayments(items) {
-  if (!items.length) {
-    setTableState(els.paymentsBody, 7, 'Henüz ödeme kaydı bulunmuyor.');
-    return;
+  renderTable(els.paymentsBody, 7, items, 'Henüz ödeme kaydı bulunmuyor.', (p) => row(
+    numCell(`#${p.id}`), numCell(p.stayId ? `#${p.stayId}` : '—'), numCell(p.reservationId ? `#${p.reservationId}` : '—'),
+    numCell(formatCurrency(p.amount)), cell(PAYMENT_METHODS[p.paymentMethod] || p.paymentMethod),
+    cell(createBadge(p.status)), numCell(formatDateTime(p.paidAt || p.paymentTime)),
+  ));
+}
+
+async function openWalkInDialog(trigger) {
+  trigger.disabled = true;
+  try {
+    if (!state.guests.length || !state.rooms.some((r) => r.status === 'Bos')) {
+      const [gRes, rRes] = await Promise.all([
+        state.guests.length ? Promise.resolve(null) : apiRequest('/guests?limit=100'),
+        apiRequest('/rooms'),
+      ]);
+      if (gRes) state.guests = gRes.items || [];
+      state.rooms = rRes.items || [];
+    }
+
+    const emptyRooms = state.rooms.filter((r) => r.status === 'Bos');
+    if (!state.guests.length) return showStatus('Kapıdan check-in için önce bir misafir kaydı oluşturun.', 'error');
+    if (!emptyRooms.length) return showStatus('Kapıdan check-in için şu anda boş oda bulunmuyor.', 'error');
+
+    openDialog({
+      title: 'Kapıdan (Walk-in) Check-in',
+      submitLabel: 'Giriş yap',
+      trigger,
+      fields: [
+        {
+          id: 'dlg-walkin-guest', name: 'guestId', label: 'Misafir', type: 'select', required: true,
+          options: state.guests.map((g) => ({ value: g.id, label: `${g.firstName} ${g.lastName} (${g.phone})` })),
+        },
+        {
+          id: 'dlg-walkin-room', name: 'roomId', label: 'Boş oda', type: 'select', required: true,
+          options: emptyRooms.map((r) => ({ value: r.id, label: `Oda ${r.roomNumber} · ${r.roomTypeName}` })),
+        },
+        { id: 'dlg-walkin-card', name: 'keyCardUid', label: 'Kapı kartı UID (isteğe bağlı)', type: 'text', placeholder: 'CARD-101' },
+        { id: 'dlg-walkin-notes', name: 'notes', label: 'Notlar (isteğe bağlı)', type: 'text', placeholder: 'Erken giriş, ek yastık vb.' },
+      ],
+      async onSubmit(fd) {
+        const payload = { guestId: Number(fd.get('guestId')), roomId: Number(fd.get('roomId')) };
+        if (trimVal(fd, 'keyCardUid')) payload.keyCardUid = trimVal(fd, 'keyCardUid');
+        if (trimVal(fd, 'notes')) payload.notes = trimVal(fd, 'notes');
+        await apiRequest('/stays/check-in', { method: 'POST', body: payload });
+        state.rooms = [];
+        showStatus('Kapıdan check-in tamamlandı.', 'success');
+        await loadStaysTab();
+      },
+    });
+  } catch (error) {
+    handleError(error);
+  } finally {
+    trigger.disabled = false;
   }
-  els.paymentsBody.textContent = '';
+}
 
-  for (const payment of items) {
-    const tr = document.createElement('tr');
+async function openStayDetailDialog(stayId, guestLabel, trigger) {
+  trigger.disabled = true;
+  try {
+    const { summary = {}, services = [], payments = [] } = await apiRequest(`/stays/${stayId}`);
+    const container = el('div', 'folio-stack');
+    const grid = el('div', 'folio-summary');
 
-    const tdId = document.createElement('td');
-    tdId.className = 'num';
-    tdId.textContent = `#${payment.id}`;
+    for (const [labelText, valueText] of [
+      ['Gece Sayısı', `${summary.nights ?? 0} gece`],
+      ['Oda Tutarı', formatCurrency(summary.roomTotal)],
+      ['Ek Hizmet Toplamı', formatCurrency(summary.serviceTotal)],
+      ['Genel Toplam', formatCurrency(summary.grandTotal)],
+    ]) {
+      const stat = el('div', 'folio-stat');
+      stat.append(el('span', 'folio-stat-label', labelText), el('strong', 'folio-stat-value num', valueText));
+      grid.append(stat);
+    }
+    container.append(grid);
 
-    const tdStay = document.createElement('td');
-    tdStay.className = 'num';
-    tdStay.textContent = payment.stayId ? `#${payment.stayId}` : '—';
+    const buildSection = (heading, items, emptyMsg, renderItem) => {
+      const section = el('div', 'folio-section');
+      section.append(el('h3', '', heading));
+      if (!items.length) {
+        section.append(el('p', 'muted', emptyMsg));
+        return section;
+      }
+      const ul = el('ul', 'folio-list');
+      for (const item of items) ul.append(renderItem(item));
+      section.append(ul);
+      return section;
+    };
 
-    const tdRes = document.createElement('td');
-    tdRes.className = 'num';
-    tdRes.textContent = payment.reservationId ? `#${payment.reservationId}` : '—';
+    container.append(
+      buildSection('Ek Hizmet Kalemleri', services, 'Ek hizmet kaydı bulunmuyor.', (s) => {
+        const li = document.createElement('li');
+        li.append(el('span', '', `${s.serviceName} × ${s.quantity}`), el('strong', 'num', formatCurrency(s.totalAmount)));
+        return li;
+      }),
+      buildSection('Ödemeler', payments, 'Ödeme kaydı bulunmuyor.', (p) => {
+        const li = document.createElement('li');
+        const right = el('span', 'row-actions num');
+        right.append(createBadge(p.status), el('strong', '', formatCurrency(p.amount)));
+        li.append(el('span', '', `${PAYMENT_METHODS[p.paymentMethod] || p.paymentMethod} · ${formatDateTime(p.paymentTime)}`), right);
+        return li;
+      }),
+    );
 
-    const tdAmount = document.createElement('td');
-    tdAmount.className = 'num';
-    tdAmount.textContent = formatCurrency(payment.amount);
-
-    const tdMethod = document.createElement('td');
-    tdMethod.textContent = PAYMENT_METHOD_LABELS[payment.paymentMethod] || payment.paymentMethod;
-
-    const tdStatus = document.createElement('td');
-    tdStatus.append(createBadge(payment.status));
-
-    const tdTime = document.createElement('td');
-    tdTime.className = 'num';
-    tdTime.textContent = formatDateTime(payment.paidAt || payment.paymentTime);
-
-    tr.append(tdId, tdStay, tdRes, tdAmount, tdMethod, tdStatus, tdTime);
-    els.paymentsBody.append(tr);
+    openInfoDialog({ title: `Adisyon Özeti — Konaklama #${stayId} (${guestLabel})`, contentNode: container, trigger });
+  } catch (error) {
+    handleError(error);
+  } finally {
+    trigger.disabled = false;
   }
 }
 
 function openAddServiceDialog(stayId, guestLabel, trigger) {
-  if (!state.extraServices.length) {
-    showStatus('Ek hizmet kataloğu yüklenemedi veya boş.', 'error');
-    return;
-  }
+  if (!state.extraServices.length) return showStatus('Ek hizmet kataloğu yüklenemedi veya boş.', 'error');
   openDialog({
     title: `Ek Hizmet Ekle — Konaklama #${stayId} (${guestLabel})`,
     submitLabel: 'Hizmeti ekle',
     trigger,
     fields: [
       {
-        id: 'dlg-service-id',
-        name: 'serviceId',
-        label: 'Hizmet',
-        type: 'select',
-        required: true,
-        options: state.extraServices.map((s) => ({
-          value: s.id,
-          label: `${s.name} — ${formatCurrency(s.unitPrice)}`,
-        })),
+        id: 'dlg-service-id', name: 'serviceId', label: 'Hizmet', type: 'select', required: true,
+        options: state.extraServices.map((s) => ({ value: s.id, label: `${s.name} — ${formatCurrency(s.unitPrice)}` })),
       },
-      {
-        id: 'dlg-service-qty',
-        name: 'quantity',
-        label: 'Adet',
-        type: 'number',
-        min: 1,
-        max: 100,
-        value: 1,
-        required: true,
-      },
+      { id: 'dlg-service-qty', name: 'quantity', label: 'Adet', type: 'number', min: 1, max: 100, value: 1, required: true },
     ],
-    async onSubmit(formData) {
+    async onSubmit(fd) {
       await apiRequest(`/stays/${stayId}/services`, {
         method: 'POST',
-        body: {
-          serviceId: Number(formData.get('serviceId')),
-          quantity: Number(formData.get('quantity')),
-        },
+        body: { serviceId: Number(fd.get('serviceId')), quantity: Number(fd.get('quantity')) },
       });
       showStatus(`Konaklama #${stayId} için ek hizmet kaydedildi.`, 'success');
       await loadStaysTab();
@@ -1123,46 +1124,14 @@ function openPaymentDialog(stayId, reservationId, guestLabel, trigger) {
     submitLabel: 'Ödemeyi kaydet',
     trigger,
     fields: [
-      {
-        id: 'dlg-pay-amount',
-        name: 'amount',
-        label: 'Tutar (TRY)',
-        type: 'number',
-        min: 0.01,
-        step: '0.01',
-        required: true,
-        placeholder: '1500.00',
-      },
-      {
-        id: 'dlg-pay-method',
-        name: 'paymentMethod',
-        label: 'Ödeme yöntemi',
-        type: 'select',
-        required: true,
-        options: Object.entries(PAYMENT_METHOD_LABELS).map(([value, label]) => ({ value, label })),
-      },
-      {
-        id: 'dlg-pay-receipt',
-        name: 'receiptCode',
-        label: 'Dekont veya POS kodu (isteğe bağlı)',
-        type: 'text',
-        placeholder: 'POS-2026-001',
-      },
+      { id: 'dlg-pay-amount', name: 'amount', label: 'Tutar (TRY)', type: 'number', min: 0.01, step: '0.01', required: true, placeholder: '1500.00' },
+      { id: 'dlg-pay-method', name: 'paymentMethod', label: 'Ödeme yöntemi', type: 'select', required: true, options: PAYMENT_OPTIONS },
+      { id: 'dlg-pay-receipt', name: 'receiptCode', label: 'Dekont veya POS kodu (isteğe bağlı)', type: 'text', placeholder: 'POS-2026-001' },
     ],
-    async onSubmit(formData) {
-      const receiptCode = String(formData.get('receiptCode') || '').trim();
-      const payload = {
-        stayId: Number(stayId),
-        amount: Number(formData.get('amount')),
-        paymentMethod: String(formData.get('paymentMethod')),
-      };
-      if (reservationId) {
-        payload.reservationId = Number(reservationId);
-      }
-      if (receiptCode) {
-        payload.receiptCode = receiptCode;
-      }
-
+    async onSubmit(fd) {
+      const payload = { stayId: Number(stayId), amount: Number(fd.get('amount')), paymentMethod: String(fd.get('paymentMethod')) };
+      if (reservationId) payload.reservationId = Number(reservationId);
+      if (trimVal(fd, 'receiptCode')) payload.receiptCode = trimVal(fd, 'receiptCode');
       await apiRequest('/payments', { method: 'POST', body: payload });
       showStatus(`Konaklama #${stayId} için ödeme alındı.`, 'success');
       await loadStaysTab();
@@ -1176,54 +1145,30 @@ function openCheckOutDialog(stayId, guestLabel, trigger) {
     submitLabel: 'Check-out tamamla',
     trigger,
     fields: [
-      {
-        id: 'dlg-co-method',
-        name: 'paymentMethod',
-        label: 'Bakiye ödeme yöntemi',
-        type: 'select',
-        required: true,
-        options: Object.entries(PAYMENT_METHOD_LABELS).map(([value, label]) => ({ value, label })),
-      },
-      {
-        id: 'dlg-co-receipt',
-        name: 'receiptCode',
-        label: 'Dekont veya POS kodu (isteğe bağlı)',
-        type: 'text',
-        placeholder: 'POS-CHK-001',
-      },
+      { id: 'dlg-co-method', name: 'paymentMethod', label: 'Bakiye ödeme yöntemi', type: 'select', required: true, options: PAYMENT_OPTIONS },
+      { id: 'dlg-co-receipt', name: 'receiptCode', label: 'Dekont veya POS kodu (isteğe bağlı)', type: 'text', placeholder: 'POS-CHK-001' },
     ],
-    async onSubmit(formData) {
-      const receiptCode = String(formData.get('receiptCode') || '').trim();
-      const payload = {
-        paymentMethod: String(formData.get('paymentMethod')),
-      };
-      if (receiptCode) {
-        payload.receiptCode = receiptCode;
-      }
-
-      const data = await apiRequest(`/stays/${stayId}/check-out`, {
-        method: 'POST',
-        body: payload,
-      });
+    async onSubmit(fd) {
+      const payload = { paymentMethod: String(fd.get('paymentMethod')) };
+      if (trimVal(fd, 'receiptCode')) payload.receiptCode = trimVal(fd, 'receiptCode');
+      const data = await apiRequest(`/stays/${stayId}/check-out`, { method: 'POST', body: payload });
       const co = data?.checkout;
-      const summaryText = co
-        ? `Check-out tamamlandı. Toplam: ${formatCurrency(co.totalAmount)}, tahsil edilen bakiye: ${formatCurrency(co.balancePaid)}.`
-        : `Konaklama #${stayId} için check-out tamamlandı.`;
-      showStatus(summaryText, 'success');
-
-      if (state.activeTab === 'overview') {
-        await loadOverview();
-      } else if (state.activeTab === 'stays') {
-        await loadStaysTab();
-      }
+      showStatus(
+        co
+          ? `Check-out tamamlandı. Toplam: ${formatCurrency(co.totalAmount)}, tahsil edilen bakiye: ${formatCurrency(co.balancePaid)}.`
+          : `Konaklama #${stayId} için check-out tamamlandı.`,
+        'success',
+      );
+      if (state.activeTab === 'overview') await loadOverview();
+      else if (state.activeTab === 'stays') await loadStaysTab();
     },
   });
 }
 
-/* --- Reports & Audit Logs (Yonetici) --- */
+/* 10. Raporlar ve İşlem Geçmişi (Yönetici) */
 async function loadReportsTab() {
-  const now = new Date();
   if (!els.reportYear.value) {
+    const now = new Date();
     els.reportYear.value = String(now.getFullYear());
     els.reportMonth.value = String(now.getMonth() + 1);
   }
@@ -1231,125 +1176,50 @@ async function loadReportsTab() {
 }
 
 async function loadMonthlyReport() {
-  const year = els.reportYear.value;
-  const month = els.reportMonth.value;
   try {
-    const data = await apiRequest(`/reports/monthly?year=${encodeURIComponent(year)}&month=${encodeURIComponent(month)}`);
-    const report = data.report;
-    els.repMonthStart.textContent = formatDate(report.monthStart);
-    els.repRoomCount.textContent = String(report.roomCount);
-    els.repCapacityNights.textContent = String(report.capacityNights);
-    els.repOccupiedNights.textContent = String(report.occupiedNights);
-    els.repOccupancyRate.textContent = `%${Number(report.occupancyRate).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    els.repRevenue.textContent = formatCurrency(report.revenue);
+    const { report: r } = await apiRequest(
+      `/reports/monthly?year=${encodeURIComponent(els.reportYear.value)}&month=${encodeURIComponent(els.reportMonth.value)}`,
+    );
+    els.repMonthStart.textContent = formatDate(r.monthStart);
+    els.repRoomCount.textContent = String(r.roomCount);
+    els.repCapacityNights.textContent = String(r.capacityNights);
+    els.repOccupiedNights.textContent = String(r.occupiedNights);
+    els.repOccupancyRate.textContent = `%${Number(r.occupancyRate).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    els.repRevenue.textContent = formatCurrency(r.revenue);
   } catch (error) {
-    showStatus(error.message, 'error');
+    handleError(error);
   }
 }
 
 async function loadAuditLogs() {
   setTableState(els.auditLogsBody, 7, 'Yükleniyor...');
-  const params = new URLSearchParams();
+  const params = new URLSearchParams({ limit: '50' });
   if (els.auditTableFilter.value) params.set('table', els.auditTableFilter.value);
   if (els.auditActionFilter.value) params.set('action', els.auditActionFilter.value);
-  params.set('limit', '50');
 
   try {
     const data = await apiRequest(`/reports/audit-logs?${params.toString()}`);
-    const items = data.items || [];
-    if (!items.length) {
-      setTableState(els.auditLogsBody, 7, 'Filtreye uygun işlem kaydı bulunamadı.');
-      return;
-    }
-
-    els.auditLogsBody.textContent = '';
-    for (const log of items) {
-      const tr = document.createElement('tr');
-
-      const tdId = document.createElement('td');
-      tdId.className = 'num';
-      tdId.textContent = `#${log.id}`;
-
-      const tdTime = document.createElement('td');
-      tdTime.className = 'num';
-      tdTime.textContent = formatDateTime(log.createdAt);
-
-      const tdUser = document.createElement('td');
-      tdUser.textContent = log.username || (log.userId ? `#${log.userId}` : 'Sistem');
-
-      const tdTable = document.createElement('td');
-      tdTable.textContent = log.tableName;
-
-      const tdAction = document.createElement('td');
+    renderTable(els.auditLogsBody, 7, data.items || [], 'Filtreye uygun işlem kaydı bulunamadı.', (log) => {
       const tone = log.action === 'DELETE' ? 'error' : (log.action === 'UPDATE' ? 'warning' : 'success');
-      const badge = document.createElement('span');
-      badge.className = `badge badge-${tone}`;
-      badge.textContent = log.action;
-      tdAction.append(badge);
-
-      const tdRecord = document.createElement('td');
-      tdRecord.className = 'num';
-      tdRecord.textContent = log.recordId != null ? `#${log.recordId}` : '—';
-
-      const tdDetails = document.createElement('td');
-      const detailEl = document.createElement('div');
-      detailEl.className = 'audit-detail';
       const detailText = typeof log.details === 'string' ? log.details : JSON.stringify(log.details);
-      detailEl.textContent = detailText;
+      const detailEl = el('div', 'audit-detail', detailText);
       detailEl.title = detailText;
-      tdDetails.append(detailEl);
 
-      tr.append(tdId, tdTime, tdUser, tdTable, tdAction, tdRecord, tdDetails);
-      els.auditLogsBody.append(tr);
-    }
+      return row(
+        numCell(`#${log.id}`), numCell(formatDateTime(log.createdAt)),
+        cell(log.username || (log.userId ? `#${log.userId}` : 'Sistem')), cell(log.tableName),
+        cell(el('span', `badge badge-${tone}`, log.action)),
+        numCell(log.recordId != null ? `#${log.recordId}` : '—'), cell(detailEl),
+      );
+    });
   } catch (error) {
+    if (error?.stale) return;
     showStatus(error.message, 'error');
     setTableState(els.auditLogsBody, 7, 'İşlem geçmişi yüklenemedi.');
   }
 }
 
-/* --- Auth & Session --- */
-function showLoginView(message = '') {
-  els.appShell.hidden = true;
-  els.loginView.hidden = false;
-  if (message) {
-    showAlert(els.loginFeedback, message, 'info');
-  } else {
-    hideAlert(els.loginFeedback);
-  }
-  els.loginUsername.focus();
-}
-
-function showAppView() {
-  els.loginView.hidden = true;
-  els.appShell.hidden = false;
-  updateRoleUI();
-  switchTab('overview');
-}
-
-function handleLogout(reason = '') {
-  state.token = '';
-  state.user = null;
-  sessionStorage.removeItem(STORAGE_KEY);
-  closeDialog();
-  showLoginView(reason);
-}
-
-async function restoreSession() {
-  if (!state.token) {
-    showLoginView();
-    return;
-  }
-  try {
-    const data = await apiRequest('/auth/me');
-    state.user = data.user;
-    showAppView();
-  } catch {
-    handleLogout();
-  }
-}
-
-/* --- Event Wiring --- */
+/* 11. Olay Bağlantıları ve Başlatma */
 els.loginForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   hideAlert(els.loginFeedback);
@@ -1358,27 +1228,13 @@ els.loginForm.addEventListener('submit', async (event) => {
 
   const username = els.loginUsername.value.trim();
   const password = els.loginPassword.value;
-
-  let valid = true;
-  if (!username) {
-    els.loginUsernameError.textContent = 'Kullanıcı adı zorunludur.';
-    valid = false;
-  }
-  if (!password) {
-    els.loginPasswordError.textContent = 'Parola zorunludur.';
-    valid = false;
-  }
-  if (!valid) {
-    return;
-  }
+  if (!username) els.loginUsernameError.textContent = 'Kullanıcı adı zorunludur.';
+  if (!password) els.loginPasswordError.textContent = 'Parola zorunludur.';
+  if (!username || !password) return;
 
   els.loginSubmit.disabled = true;
   try {
-    const data = await apiRequest('/auth/login', {
-      method: 'POST',
-      auth: false,
-      body: { username, password },
-    });
+    const data = await apiRequest('/auth/login', { method: 'POST', auth: false, body: { username, password } });
     state.token = data.token;
     state.user = data.user;
     sessionStorage.setItem(STORAGE_KEY, data.token);
@@ -1392,97 +1248,55 @@ els.loginForm.addEventListener('submit', async (event) => {
 });
 
 els.logoutBtn.addEventListener('click', () => handleLogout('Oturum kapatıldı.'));
+for (const tabBtn of els.navTabs) tabBtn.addEventListener('click', () => switchTab(tabBtn.dataset.tab));
 
-for (const tabBtn of els.navTabs) {
-  tabBtn.addEventListener('click', () => switchTab(tabBtn.dataset.tab));
-}
-
-els.btnRefreshOverview.addEventListener('click', () => loadOverview());
+els.btnRefreshOverview.addEventListener('click', loadOverview);
 els.btnQuickReservation.addEventListener('click', () => switchTab('reservations'));
+els.roomFilterStatus.addEventListener('change', loadRoomsAndTypes);
+els.btnRefreshRooms.addEventListener('click', loadRoomsAndTypes);
+els.reservationFilterStatus.addEventListener('change', loadReservationsTab);
+els.btnRefreshReservations.addEventListener('click', loadReservationsTab);
+els.stayFilterStatus.addEventListener('change', loadStaysTab);
+els.btnRefreshStays.addEventListener('click', loadStaysTab);
+els.btnWalkInCheckIn.addEventListener('click', () => openWalkInDialog(els.btnWalkInCheckIn));
 
-els.roomFilterStatus.addEventListener('change', () => loadRoomsAndTypes());
-els.btnRefreshRooms.addEventListener('click', () => loadRoomsAndTypes());
-
-els.createRoomTypeForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const fd = new FormData(els.createRoomTypeForm);
+handleFormSubmit(els.createRoomTypeForm, async (fd) => {
   const payload = {
-    name: String(fd.get('name') || '').trim(),
-    capacity: Number(fd.get('capacity')),
-    bedCount: Number(fd.get('bedCount')),
-    defaultPrice: Number(fd.get('defaultPrice')),
+    name: trimVal(fd, 'name'), capacity: Number(fd.get('capacity')),
+    bedCount: Number(fd.get('bedCount')), defaultPrice: Number(fd.get('defaultPrice')),
   };
-  const sqm = String(fd.get('squareMeters') || '').trim();
-  if (sqm) payload.squareMeters = Number(sqm);
-  const desc = String(fd.get('description') || '').trim();
-  if (desc) payload.description = desc;
-
-  try {
-    await apiRequest('/room-types', { method: 'POST', body: payload });
-    els.createRoomTypeForm.reset();
-    showStatus('Yeni oda türü eklendi.', 'success');
-    await loadRoomsAndTypes();
-  } catch (error) {
-    showStatus(error.message, 'error');
-  }
+  if (trimVal(fd, 'squareMeters')) payload.squareMeters = Number(trimVal(fd, 'squareMeters'));
+  if (trimVal(fd, 'description')) payload.description = trimVal(fd, 'description');
+  await apiRequest('/room-types', { method: 'POST', body: payload });
+  els.createRoomTypeForm.reset();
+  showStatus('Yeni oda türü eklendi.', 'success');
+  await loadRoomsAndTypes();
 });
 
-els.createRoomForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const fd = new FormData(els.createRoomForm);
+handleFormSubmit(els.createRoomForm, async (fd) => {
   const payload = {
-    roomTypeId: Number(fd.get('roomTypeId')),
-    roomNumber: String(fd.get('roomNumber') || '').trim(),
-    floor: Number(fd.get('floor')),
-    status: String(fd.get('status') || 'Bos'),
-    smokingAllowed: document.getElementById('room-smoking').checked,
+    roomTypeId: Number(fd.get('roomTypeId')), roomNumber: trimVal(fd, 'roomNumber'),
+    floor: Number(fd.get('floor')), status: String(fd.get('status') || 'Bos'),
+    smokingAllowed: $('room-smoking').checked,
   };
-  const view = String(fd.get('view') || '').trim();
-  if (view) payload.view = view;
-
-  try {
-    await apiRequest('/rooms', { method: 'POST', body: payload });
-    els.createRoomForm.reset();
-    showStatus('Yeni oda eklendi.', 'success');
-    await loadRoomsAndTypes();
-  } catch (error) {
-    showStatus(error.message, 'error');
-  }
+  if (trimVal(fd, 'view')) payload.view = trimVal(fd, 'view');
+  await apiRequest('/rooms', { method: 'POST', body: payload });
+  els.createRoomForm.reset();
+  showStatus('Yeni oda eklendi.', 'success');
+  await loadRoomsAndTypes();
 });
 
-els.guestSearchForm.addEventListener('submit', (event) => {
-  event.preventDefault();
-  loadGuests(els.guestSearchInput.value.trim());
+els.guestSearchForm.addEventListener('submit', (e) => { e.preventDefault(); loadGuests(els.guestSearchInput.value.trim()); });
+
+handleFormSubmit(els.createGuestForm, async (fd) => {
+  const payload = { firstName: trimVal(fd, 'firstName'), lastName: trimVal(fd, 'lastName'), phone: trimVal(fd, 'phone') };
+  for (const key of ['email', 'nationalId', 'nationality']) if (trimVal(fd, key)) payload[key] = trimVal(fd, key);
+  await apiRequest('/guests', { method: 'POST', body: payload });
+  els.createGuestForm.reset();
+  $('guest-nationality').value = 'T.C.';
+  showStatus('Yeni misafir kaydı oluşturuldu.', 'success');
+  await loadGuests(els.guestSearchInput.value.trim());
 });
-
-els.createGuestForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const fd = new FormData(els.createGuestForm);
-  const payload = {
-    firstName: String(fd.get('firstName') || '').trim(),
-    lastName: String(fd.get('lastName') || '').trim(),
-    phone: String(fd.get('phone') || '').trim(),
-  };
-  const email = String(fd.get('email') || '').trim();
-  if (email) payload.email = email;
-  const nationalId = String(fd.get('nationalId') || '').trim();
-  if (nationalId) payload.nationalId = nationalId;
-  const nationality = String(fd.get('nationality') || '').trim();
-  if (nationality) payload.nationality = nationality;
-
-  try {
-    await apiRequest('/guests', { method: 'POST', body: payload });
-    els.createGuestForm.reset();
-    document.getElementById('guest-nationality').value = 'T.C.';
-    showStatus('Yeni misafir kaydı oluşturuldu.', 'success');
-    await loadGuests(els.guestSearchInput.value.trim());
-  } catch (error) {
-    showStatus(error.message, 'error');
-  }
-});
-
-els.reservationFilterStatus.addEventListener('change', () => loadReservationsTab());
-els.btnRefreshReservations.addEventListener('click', () => loadReservationsTab());
 
 els.availabilityForm.addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -1495,108 +1309,53 @@ els.availabilityForm.addEventListener('submit', async (event) => {
     const data = await apiRequest(
       `/reservations/availability?checkIn=${encodeURIComponent(checkIn)}&checkOut=${encodeURIComponent(checkOut)}&roomTypeId=${encodeURIComponent(roomTypeId)}`,
     );
-    const items = data.items || [];
-    if (!items.length) {
-      setTableState(els.availabilityBody, 4, 'Bu tarihlerde müsait oda bulunamadı.');
-      return;
-    }
-
-    els.availabilityBody.textContent = '';
-    for (const room of items) {
-      const tr = document.createElement('tr');
-
-      const tdRoom = document.createElement('td');
-      tdRoom.className = 'num';
-      tdRoom.textContent = room.roomNumber;
-
-      const tdFloor = document.createElement('td');
-      tdFloor.className = 'num';
-      tdFloor.textContent = String(room.floor);
-
-      const tdPrice = document.createElement('td');
-      tdPrice.className = 'num';
-      tdPrice.textContent = formatCurrency(room.totalPrice);
-
-      const tdSelect = document.createElement('td');
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'btn btn-secondary btn-sm';
-      btn.textContent = 'Formda seç';
-      btn.addEventListener('click', () => {
+    renderTable(els.availabilityBody, 4, data.items || [], 'Bu tarihlerde müsait oda bulunamadı.', (room) => row(
+      numCell(room.roomNumber), numCell(String(room.floor)), numCell(formatCurrency(room.totalPrice)),
+      cell(actionBtn('Formda seç', 'secondary', () => {
         els.resRoomSelect.value = String(room.id);
         els.resCheckIn.value = checkIn;
         els.resCheckOut.value = checkOut;
         els.resGuestSelect.focus();
-      });
-      tdSelect.append(btn);
-
-      tr.append(tdRoom, tdFloor, tdPrice, tdSelect);
-      els.availabilityBody.append(tr);
-    }
+      })),
+    ));
   } catch (error) {
+    if (error?.stale) return;
     showStatus(error.message, 'error');
     setTableState(els.availabilityBody, 4, 'Müsaitlik sorgulanamadı.');
   }
 });
 
-els.createReservationForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const fd = new FormData(els.createReservationForm);
-  const payload = {
-    guestId: Number(fd.get('guestId')),
-    roomId: Number(fd.get('roomId')),
-    checkIn: String(fd.get('checkIn')),
-    checkOut: String(fd.get('checkOut')),
-    adults: Number(fd.get('adults') || 1),
-    children: Number(fd.get('children') || 0),
-    prepaymentAmount: Number(fd.get('prepaymentAmount') || 0),
-    status: String(fd.get('status') || 'Onaylandi'),
-  };
-
-  try {
-    const data = await apiRequest('/reservations', { method: 'POST', body: payload });
-    showStatus(
-      `Rezervasyon oluşturuldu (${data?.reservation?.reservationCode || '#' + data?.reservation?.id}).`,
-      'success',
-    );
-    await loadReservationsTab();
-  } catch (error) {
-    showStatus(error.message, 'error');
-  }
+handleFormSubmit(els.createReservationForm, async (fd) => {
+  const data = await apiRequest('/reservations', {
+    method: 'POST',
+    body: {
+      guestId: Number(fd.get('guestId')), roomId: Number(fd.get('roomId')),
+      checkIn: String(fd.get('checkIn')), checkOut: String(fd.get('checkOut')),
+      adults: Number(fd.get('adults') || 1), children: Number(fd.get('children') || 0),
+      prepaymentAmount: Number(fd.get('prepaymentAmount') || 0), status: String(fd.get('status') || 'Onaylandi'),
+    },
+  });
+  showStatus(`Rezervasyon oluşturuldu (${data?.reservation?.reservationCode || '#' + data?.reservation?.id}).`, 'success');
+  await loadReservationsTab();
 });
 
-els.stayFilterStatus.addEventListener('change', () => loadStaysTab());
-els.btnRefreshStays.addEventListener('click', () => loadStaysTab());
+els.monthlyReportForm.addEventListener('submit', (e) => { e.preventDefault(); loadMonthlyReport(); });
+els.auditFilterForm.addEventListener('submit', (e) => { e.preventDefault(); loadAuditLogs(); });
 
-els.monthlyReportForm.addEventListener('submit', (event) => {
-  event.preventDefault();
-  loadMonthlyReport();
-});
-
-els.auditFilterForm.addEventListener('submit', (event) => {
-  event.preventDefault();
-  loadAuditLogs();
-});
-
-els.dialogCloseBtn.addEventListener('click', () => closeDialog());
-els.dialogCancelBtn.addEventListener('click', () => closeDialog());
-els.dialog.addEventListener('cancel', (event) => {
-  event.preventDefault();
-  closeDialog();
-});
+els.dialogCloseBtn.addEventListener('click', closeDialog);
+els.dialogCancelBtn.addEventListener('click', closeDialog);
+els.dialog.addEventListener('cancel', (e) => { e.preventDefault(); closeDialog(); });
 
 els.dialogForm.addEventListener('submit', async (event) => {
   event.preventDefault();
-  if (!state.dialogSubmitHandler) {
-    return;
-  }
+  if (!state.dialogSubmitHandler) return;
   hideAlert(els.dialogFeedback);
   els.dialogSubmitBtn.disabled = true;
   try {
     await state.dialogSubmitHandler(new FormData(els.dialogForm));
     closeDialog();
   } catch (error) {
-    showAlert(els.dialogFeedback, error.message, 'error');
+    if (!error?.stale) showAlert(els.dialogFeedback, error.message, 'error');
   } finally {
     els.dialogSubmitBtn.disabled = false;
   }

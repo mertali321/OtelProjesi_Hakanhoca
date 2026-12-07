@@ -114,6 +114,22 @@ test('staff availability hides active online holds when integration is enabled',
   assert.deepEqual(await response.json(), { items: [] });
 });
 
+test('legacy-schema approval checks inventory after locks without online or campaign columns', async (t) => {
+  const { baseUrl, pool } = await startServer(t, { inventoryConflicted: true });
+  pool.store[1].roomId = 102;
+  await expectError(await requestApi(baseUrl, '/api/v1/reservations/2/approve', {
+    method: 'POST', token: TOKENS.manager,
+  }), 409, 'ROOM_UNAVAILABLE');
+  const inventoryCall = pool.calls.find((call) => /AS conflicted/.test(call.sql));
+  assert.ok(inventoryCall);
+  assert.doesNotMatch(inventoryCall.sql, /RezervasyonTutma|kampanya_etiketi/);
+  assert.ok(pool.calls.findIndex((call) => /FOR UPDATE OF o/.test(call.sql))
+    < pool.calls.findIndex((call) => /FROM Rezervasyon WHERE rezervasyon_id = \? FOR UPDATE/.test(call.sql)));
+  assert.ok(pool.calls.every((call) => !/kampanya_etiketi/.test(call.sql)));
+  assert.equal(pool.payments.length, 0);
+  assert.equal(pool.calls.filter((call) => /^UPDATE/.test(call.sql.trim())).length, 0);
+});
+
 test('staff reservation create locks inventory and rolls back a held-room conflict', async (t) => {
   const { baseUrl, pool } = await startServer(t, { onlineBookingEnabled: true, inventoryConflicted: true });
   await expectError(await requestApi(baseUrl, '/api/v1/reservations', {
@@ -1045,4 +1061,28 @@ test('POST /api/v1/reservations/:id/cancel sets status to Iptal, returns 404 whe
     'CONFLICT',
   );
   assert.match(conflictBody.error.message, /mevcut konaklama ile çelişiyor/);
+});
+
+test('online mode skips redundant pre-transaction room type and price queries on create and update', async (t) => {
+  const { baseUrl, pool } = await startServer(t, { onlineBookingEnabled: true });
+
+  const createRes = await requestApi(baseUrl, '/api/v1/reservations', {
+    method: 'POST',
+    token: TOKENS.reception,
+    body: { guestId: 1, roomId: 102, checkIn: '2026-09-01', checkOut: '2026-09-03' },
+  });
+  assert.equal(createRes.status, 201);
+  assert.equal(pool.calls.filter((c) => /SELECT oda_tipi_id AS roomTypeId FROM Oda/i.test(c.sql)).length, 0);
+  assert.equal(pool.calls.filter((c) => /fn_oda_tutari/i.test(c.sql)).length, 1);
+
+  pool.calls.length = 0;
+
+  const updateRes = await requestApi(baseUrl, '/api/v1/reservations/1', {
+    method: 'PATCH',
+    token: TOKENS.manager,
+    body: { roomId: 201, checkOut: '2026-07-15' },
+  });
+  assert.equal(updateRes.status, 200);
+  assert.equal(pool.calls.filter((c) => /SELECT oda_tipi_id AS roomTypeId FROM Oda/i.test(c.sql)).length, 0);
+  assert.equal(pool.calls.filter((c) => /fn_oda_tutari/i.test(c.sql)).length, 1);
 });

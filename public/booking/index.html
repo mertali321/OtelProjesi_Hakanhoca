@@ -47,7 +47,7 @@
       <section class="hero-search-card" aria-labelledby="search-heading">
         <div class="hero-search-header">
           <h2 id="search-heading" tabindex="-1">Tarih ve kişi seçimi</h2>
-          <span class="gold-pill">Anlık müsaitlik &amp; 5 dk oda kilidi</span>
+          <span class="gold-pill">Doğrudan Otel Güvencesi &amp; Ücretsiz İkramlar</span>
         </div>
         <form id="search-form">
           <div class="search-grid">
@@ -128,30 +128,29 @@
       <aside class="summary-column" aria-label="Rezervasyon özeti">
         <section class="surface summary" aria-labelledby="selection-heading">
           <h2 id="selection-heading">Seçiminiz</h2>
-          <div id="selection"><p class="muted">Devam etmek için müsait bir oda seçin.</p></div>
-          <p id="estimate" class="total" hidden></p>
-          <p id="estimate-note" class="muted" hidden>Kesin tutar, oda geçici olarak ayrıldığında sunucuda hesaplanır.</p>
-          <button id="hold-button" class="primary full-width" type="button" disabled>Odayı 5 dakika ayır</button>
+          <div id="selection" aria-live="polite"><p class="muted">Devam etmek için müsait bir oda seçin.</p></div>
+          <p id="estimate" class="total" aria-live="polite" hidden></p>
+          <p id="estimate-note" class="muted" hidden>Ücretsiz paket hizmetleri dahil kesin tutar talep özetinde hesaplanır.</p>
+          <button id="hold-button" class="primary full-width" type="button" disabled>Talep Özetine Geç</button>
         </section>
 
         <section id="hold-section" class="surface hold" aria-labelledby="hold-heading" hidden>
           <div class="hold-header">
-            <h2 id="hold-heading" tabindex="-1">Odanız geçici olarak ayrıldı</h2>
-            <span class="status-badge status-warning">Süreli kilit</span>
+            <h2 id="hold-heading" tabindex="-1">Rezervasyon talebi</h2>
+            <span id="hold-status-badge" class="status-badge status-info">Seçiminiz ayrıldı</span>
           </div>
-          <p class="muted">Talebi göndermek için kalan süre</p>
-          <p id="countdown" class="countdown" role="timer" aria-live="off">05:00</p>
-          <p id="hold-deadline" class="muted"></p>
+          <p class="muted">Seçiminiz için kalan süre</p>
+          <p id="hold-countdown" class="countdown" role="timer" aria-label="Seçiminiz için kalan süre">05:00</p>
           <div id="hold-details"></div>
-          <p class="demo-note">Bu bir demo işlemidir. Talebinizi resepsiyon inceleyecek.</p>
-          <button id="submit-request-button" class="primary full-width" type="button">Rezervasyon talebini gönder</button>
-          <button id="abandon-button" class="secondary full-width" type="button">Oda ayırmayı bırak</button>
+          <p class="muted">Talebinizi gönderdikten sonra personel onayını Rezervasyonlarım bölümünden takip edebilirsiniz.</p>
+          <button id="submit-request-button" class="primary full-width" type="button">Rezervasyon Talebini Gönder</button>
+          <button id="abandon-button" class="secondary full-width" type="button">Seçimi Değiştir / Vazgeç</button>
         </section>
 
         <section id="receipt-section" class="surface receipt" aria-labelledby="receipt-heading" hidden>
           <div class="hold-header">
             <h2 id="receipt-heading" tabindex="-1">Talebiniz alındı</h2>
-            <span class="status-badge status-success">İletildi</span>
+            <span class="status-badge status-warning">Personel onayı bekliyor</span>
           </div>
           <div id="receipt-details"></div>
           <p class="muted">Onay durumunu Rezervasyonlarım bölümünden takip edebilirsiniz.</p>
@@ -168,63 +167,8 @@
         <p class="muted showcase-intro">Her oda tipi kendi balkon veya teras düzeniyle gün ışığını içeri alır.</p>
       </div>
 
-      <div class="showcase-grid">
-        <article class="showcase-card">
-          <div class="showcase-media">
-            <img src="./images/room-standart.jpg" alt="Standart taş duvarlı butik otel odası" loading="lazy">
-          </div>
-          <div class="showcase-body">
-            <div class="showcase-title-row">
-              <h3>Standart</h3>
-              <span class="price-tag">1.200 ₺ <small>/ gece</small></span>
-            </div>
-            <p class="muted">Zeytin avlusuna bakan dingin mimari, doğal keten yatak tekstili ve yağmur duşlu taş banyo.</p>
-            <ul class="spec-pills" aria-label="Standart oda özellikleri">
-              <li>24 m²</li>
-              <li>2 Misafir</li>
-              <li>1 Çift Kişilik Yatak</li>
-            </ul>
-            <button type="button" class="secondary showcase-cta" data-scroll-search="true">Müsaitliği kontrol et</button>
-          </div>
-        </article>
-
-        <article class="showcase-card">
-          <div class="showcase-media">
-            <img src="./images/room-deluxe.jpg" alt="Deluxe Akdeniz manzaralı balkonlu oda" loading="lazy">
-          </div>
-          <div class="showcase-body">
-            <div class="showcase-title-row">
-              <h3>Deluxe</h3>
-              <span class="price-tag">1.750 ₺ <small>/ gece</small></span>
-            </div>
-            <p class="muted">Özel taş balkon, gün batımı manzaralı oturma köşesi ve el yapımı seramik detaylar.</p>
-            <ul class="spec-pills" aria-label="Deluxe oda özellikleri">
-              <li>34 m²</li>
-              <li>3 Misafir</li>
-              <li>1 Büyük Yatak + Teras</li>
-            </ul>
-            <button type="button" class="secondary showcase-cta" data-scroll-search="true">Müsaitliği kontrol et</button>
-          </div>
-        </article>
-
-        <article class="showcase-card">
-          <div class="showcase-media">
-            <img src="./images/room-suit.jpg" alt="Suit geniş salonlu deniz manzaralı oda" loading="lazy">
-          </div>
-          <div class="showcase-body">
-            <div class="showcase-title-row">
-              <h3>Suit</h3>
-              <span class="price-tag">2.450 ₺ <small>/ gece</small></span>
-            </div>
-            <p class="muted">Ayrı yaşam alanı, panoramik Ege ufku ve özel şezlonglu geniş taş teras keyfi.</p>
-            <ul class="spec-pills" aria-label="Suit oda özellikleri">
-              <li>52 m²</li>
-              <li>4 Misafir</li>
-              <li>2 Yatak + Salon</li>
-            </ul>
-            <button type="button" class="secondary showcase-cta" data-scroll-search="true">Müsaitliği kontrol et</button>
-          </div>
-        </article>
+      <div id="showcase-rooms" class="showcase-grid" aria-live="polite">
+        <p class="muted">Oda koleksiyonu yükleniyor…</p>
       </div>
     </section>
 
@@ -237,36 +181,8 @@
         <p class="muted showcase-intro">Oda seçiminizin ardından dilediğiniz hizmeti rezervasyonunuza ekleyebilirsiniz.</p>
       </div>
 
-      <div class="showcase-grid">
-        <article class="showcase-card">
-          <div class="showcase-media">
-            <img src="./images/service-breakfast.jpg" alt="Serpme Akdeniz kahvaltısı sofrası" loading="lazy">
-          </div>
-          <div class="showcase-body">
-            <h3>Serpme Akdeniz Kahvaltısı</h3>
-            <p class="muted">Bahçemizden zeytin çeşitleri, ev yapımı reçeller, sıcak taş fırın ekmeği ve yöresel peynirlerle taş avluda kahvaltı.</p>
-          </div>
-        </article>
-
-        <article class="showcase-card">
-          <div class="showcase-media">
-            <img src="./images/service-spa.jpg" alt="Taş spa ve dinlenme havuzu" loading="lazy">
-          </div>
-          <div class="showcase-body">
-            <h3>Taş Spa &amp; Dinlenme Havuzu</h3>
-            <p class="muted">Isıtmalı kapalı taş havuz, aromaterapi masajı ve zeytinyağı özlü bakım ritüelleriyle tam yenilenme.</p>
-          </div>
-        </article>
-
-        <article class="showcase-card">
-          <div class="showcase-media">
-            <img src="./images/service-parking.jpg" alt="Vale ve kapalı otopark hizmeti" loading="lazy">
-          </div>
-          <div class="showcase-body">
-            <h3>Vale &amp; Kapalı Otopark</h3>
-            <p class="muted">7/24 güvenlikli kapalı garaj, vale karşılama ve elektrikli araçlar için hızlı şarj imkânı.</p>
-          </div>
-        </article>
+      <div id="showcase-services" class="showcase-grid" aria-live="polite">
+        <p class="muted">Hizmetler yükleniyor…</p>
       </div>
     </section>
   </main>

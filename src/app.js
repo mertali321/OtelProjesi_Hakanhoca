@@ -12,9 +12,18 @@ import { createAuthService } from './services/authService.js';
 import { createAuthController } from './controllers/authController.js';
 import { createAuthRoutes } from './routes/authRoutes.js';
 import { createRoomTypeModel } from './models/roomTypeModel.js';
+import { createIncludedServiceModel } from './models/includedServiceModel.js';
 import { createRoomTypeService } from './services/roomTypeService.js';
 import { createRoomTypeController } from './controllers/roomTypeController.js';
 import { createRoomTypeRoutes } from './routes/roomTypeRoutes.js';
+import { createExtraServiceModel } from './models/extraServiceModel.js';
+import { createExtraServiceService } from './services/extraServiceService.js';
+import { createExtraServiceController } from './controllers/extraServiceController.js';
+import { createExtraServiceRoutes } from './routes/extraServiceRoutes.js';
+import { createSeasonPriceModel } from './models/seasonPriceModel.js';
+import { createSeasonPriceService } from './services/seasonPriceService.js';
+import { createSeasonPriceController } from './controllers/seasonPriceController.js';
+import { createSeasonPriceRoutes } from './routes/seasonPriceRoutes.js';
 import { createRoomModel } from './models/roomModel.js';
 import { createRoomService } from './services/roomService.js';
 import { createRoomController } from './controllers/roomController.js';
@@ -87,9 +96,20 @@ export function createApp({ pool, auth, onlineBookingEnabled = false }) {
     }
 
     const roomTypeModel = createRoomTypeModel(pool);
-    const roomTypeService = createRoomTypeService(roomTypeModel);
+    const includedServiceModel = createIncludedServiceModel(pool);
+    const roomTypeService = createRoomTypeService(roomTypeModel, includedServiceModel);
     const roomTypeController = createRoomTypeController(roomTypeService);
     app.use('/api/v1/room-types', createRoomTypeRoutes(roomTypeController, authService));
+
+    const extraServiceModel = createExtraServiceModel(pool);
+    const extraServiceService = createExtraServiceService(extraServiceModel);
+    const extraServiceController = createExtraServiceController(extraServiceService);
+    app.use('/api/v1/extra-services', createExtraServiceRoutes(extraServiceController, authService));
+
+    const seasonPriceModel = createSeasonPriceModel(pool);
+    const seasonPriceService = createSeasonPriceService(seasonPriceModel);
+    const seasonPriceController = createSeasonPriceController(seasonPriceService);
+    app.use('/api/v1/season-prices', createSeasonPriceRoutes(seasonPriceController, authService));
 
     const roomModel = createRoomModel(pool);
     const roomService = createRoomService(roomModel);
@@ -112,7 +132,7 @@ export function createApp({ pool, auth, onlineBookingEnabled = false }) {
     app.use('/api/v1/stays', createStayRoutes(stayController, authService));
     app.use('/api/v1/payments', createPaymentRoutes(stayController, authService));
 
-    const reportModel = createReportModel(pool);
+    const reportModel = createReportModel(pool, { onlineBookingEnabled });
     const reportService = createReportService(reportModel);
     const reportController = createReportController(reportService);
     app.use('/api/v1/reports', createReportRoutes(reportController, authService));

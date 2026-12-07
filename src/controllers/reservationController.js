@@ -16,17 +16,6 @@ import {
   validationError,
 } from '../utils/validators.js';
 
-const ALLOWED_CREATE_FIELDS = new Set([
-  'guestId',
-  'roomId',
-  'checkIn',
-  'checkOut',
-  'adults',
-  'children',
-  'prepaymentAmount',
-  'status',
-]);
-
 const ALLOWED_UPDATE_FIELDS = new Set([
   'roomId',
   'checkIn',
@@ -37,29 +26,34 @@ const ALLOWED_UPDATE_FIELDS = new Set([
   'status',
 ]);
 
+const ALLOWED_CREATE_FIELDS = new Set(['guestId', ...ALLOWED_UPDATE_FIELDS]);
+
 const validateBodyPositiveInt = (value, fieldName) =>
   parseIntInRange(value, fieldName, {
     min: 1,
     message: `${fieldName} pozitif bir tam sayı olmalıdır.`,
   });
 
-const validateAdults = (value) =>
-  parseIntInRange(value, 'Yetişkin sayısı', { min: 1, max: 20 });
-
-const validateChildren = (value) =>
-  parseIntInRange(value, 'Çocuk sayısı', { min: 0, max: 20 });
-
-const validatePrepaymentAmount = (value) =>
-  parseNumberInRange(value, 'Ön ödeme tutarı', {
-    min: 0,
-    max: 99999999.99,
-    message: 'Ön ödeme tutarı 0 veya daha büyük geçerli bir sayı olmalıdır.',
-  });
-
 const validateStatus = (value, allowed = RESERVATION_STATUSES) =>
   parseEnum(value, allowed, 'status', {
     message: `status geçerli bir rezervasyon durumu olmalıdır (${allowed.join(', ')}).`,
   });
+
+const FIELD_VALIDATORS = {
+  guestId: (value) => validateBodyPositiveInt(value, 'guestId'),
+  roomId: (value) => validateBodyPositiveInt(value, 'roomId'),
+  checkIn: (value) => parseIsoDate(value, 'checkIn'),
+  checkOut: (value) => parseIsoDate(value, 'checkOut'),
+  adults: (value) => parseIntInRange(value, 'Yetişkin sayısı', { min: 1, max: 20 }),
+  children: (value) => parseIntInRange(value, 'Çocuk sayısı', { min: 0, max: 20 }),
+  prepaymentAmount: (value) =>
+    parseNumberInRange(value, 'Ön ödeme tutarı', {
+      min: 0,
+      max: 99999999.99,
+      message: 'Ön ödeme tutarı 0 veya daha büyük geçerli bir sayı olmalıdır.',
+    }),
+  status: (value) => validateStatus(value, RESERVATION_STATUSES),
+};
 
 function validateAvailabilityQuery(query) {
   const checkIn = parseIsoDate(query.checkIn, 'checkIn');
@@ -105,19 +99,21 @@ function validateCreateBody(body) {
   assertPlainObject(body);
   assertAllowedKeys(body, ALLOWED_CREATE_FIELDS);
 
-  const checkIn = parseIsoDate(body.checkIn, 'checkIn');
-  const checkOut = parseIsoDate(body.checkOut, 'checkOut');
+  const checkIn = FIELD_VALIDATORS.checkIn(body.checkIn);
+  const checkOut = FIELD_VALIDATORS.checkOut(body.checkOut);
   parseDateRange(checkIn, checkOut, { strict: true });
 
   return {
-    guestId: validateBodyPositiveInt(body.guestId, 'guestId'),
-    roomId: validateBodyPositiveInt(body.roomId, 'roomId'),
+    guestId: FIELD_VALIDATORS.guestId(body.guestId),
+    roomId: FIELD_VALIDATORS.roomId(body.roomId),
     checkIn,
     checkOut,
-    adults: body.adults === undefined ? 1 : validateAdults(body.adults),
-    children: body.children === undefined ? 0 : validateChildren(body.children),
+    adults: body.adults === undefined ? 1 : FIELD_VALIDATORS.adults(body.adults),
+    children: body.children === undefined ? 0 : FIELD_VALIDATORS.children(body.children),
     prepaymentAmount:
-      body.prepaymentAmount === undefined ? 0 : validatePrepaymentAmount(body.prepaymentAmount),
+      body.prepaymentAmount === undefined
+        ? 0
+        : FIELD_VALIDATORS.prepaymentAmount(body.prepaymentAmount),
     status:
       body.status === undefined
         ? 'Onaylandi'
@@ -130,30 +126,14 @@ function validateUpdateBody(body) {
   assertAllowedKeys(body, ALLOWED_UPDATE_FIELDS);
 
   const updates = {};
+  for (const key of ALLOWED_UPDATE_FIELDS) {
+    if (body[key] !== undefined) {
+      updates[key] = FIELD_VALIDATORS[key](body[key]);
+    }
+  }
 
-  if (body.roomId !== undefined) {
-    updates.roomId = validateBodyPositiveInt(body.roomId, 'roomId');
-  }
-  if (body.checkIn !== undefined) {
-    updates.checkIn = parseIsoDate(body.checkIn, 'checkIn');
-  }
-  if (body.checkOut !== undefined) {
-    updates.checkOut = parseIsoDate(body.checkOut, 'checkOut');
-  }
   if (updates.checkIn !== undefined && updates.checkOut !== undefined) {
     parseDateRange(updates.checkIn, updates.checkOut, { strict: true });
-  }
-  if (body.adults !== undefined) {
-    updates.adults = validateAdults(body.adults);
-  }
-  if (body.children !== undefined) {
-    updates.children = validateChildren(body.children);
-  }
-  if (body.prepaymentAmount !== undefined) {
-    updates.prepaymentAmount = validatePrepaymentAmount(body.prepaymentAmount);
-  }
-  if (body.status !== undefined) {
-    updates.status = validateStatus(body.status, RESERVATION_STATUSES);
   }
 
   if (Object.keys(updates).length === 0) {

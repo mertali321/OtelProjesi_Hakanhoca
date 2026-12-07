@@ -416,7 +416,7 @@ function createFakePool(overrides = {}) {
     }
 
     if (/^INSERT INTO KonaklamaHizmeti\b/i.test(normalized)) {
-      const [stayId, serviceId, quantity, unitPrice] = parameters;
+      const [stayId, serviceId, quantity, unitPrice, userId = null] = parameters;
       const id = nextStayServiceId++;
       stayServices.push({
         id,
@@ -424,13 +424,14 @@ function createFakePool(overrides = {}) {
         serviceId,
         quantity,
         unitPrice: Number(unitPrice),
+        addedByUserId: userId,
         addedAt: '2026-06-11 12:00:00',
       });
       return [{ insertId: id, affectedRows: 1 }, []];
     }
 
     if (/^INSERT INTO Konaklama\b/i.test(normalized)) {
-      const [reservationId, guestId, roomId, keyCardUid, notes] = parameters;
+      const [reservationId, guestId, roomId, userId = null, keyCardUid, notes] = parameters;
 
       if (overrides.forceCheckInTriggerError) {
         throw dbError({
@@ -1198,7 +1199,7 @@ test('GET /api/v1/payments and POST /api/v1/payments handle listing, filtering, 
   assert.equal(createRes.status, 201);
   const createdBody = await createRes.json();
   assert.equal(createdBody.payment.stayId, 1);
-  assert.equal(createdBody.payment.reservationId, null);
+  assert.equal(createdBody.payment.reservationId, 50);
   assert.equal(createdBody.payment.amount, 750.5);
   assert.equal(createdBody.payment.paymentMethod, 'Doviz');
   assert.equal(createdBody.payment.status, 'Tamamlandi');
@@ -1208,7 +1209,7 @@ test('GET /api/v1/payments and POST /api/v1/payments handle listing, filtering, 
   // Verify parameterized SQL
   const insertCall = pool.calls.find((call) => /^INSERT INTO Odeme/i.test(call.sql.trim()));
   assert.ok(insertCall);
-  assert.deepEqual(insertCall.parameters, [null, 1, 750.5, 'Doviz', 'DVZ-01', 2]);
+  assert.deepEqual(insertCall.parameters, [50, 1, 750.5, 'Doviz', 'DVZ-01', 2]);
 
   // Validation errors
   for (const payload of [
@@ -1246,4 +1247,81 @@ test('GET /api/v1/payments and POST /api/v1/payments handle listing, filtering, 
     400,
     'VALIDATION_ERROR',
   );
+});
+
+test('POST /api/v1/payments rejects mismatched stayId + reservationId with 409 and missing stayId with 404', async (t) => {
+  const { baseUrl } = await startServer(t);
+
+  // Stay 1 belongs to reservation 50, so sending reservationId 51 must fail with 409 CONFLICT
+  await expectError(
+    await requestApi(baseUrl, '/api/v1/payments', {
+      method: 'POST',
+      token: TOKENS.reception,
+      body: { stayId: 1, reservationId: 51, amount: 100, paymentMethod: 'Nakit' },
+    }),
+    409,
+    'CONFLICT',
+  );
+
+  // Walk-in stay 2 has reservationId null, so sending reservationId 50 must fail with 409 CONFLICT
+  await expectError(
+    await requestApi(baseUrl, '/api/v1/payments', {
+      method: 'POST',
+      token: TOKENS.reception,
+      body: { stayId: 2, reservationId: 50, amount: 100, paymentMethod: 'Nakit' },
+    }),
+    409,
+    'CONFLICT',
+  );
+
+  // Missing stayId -> 404 RESOURCE_NOT_FOUND
+  await expectError(
+    await requestApi(baseUrl, '/api/v1/payments', {
+      method: 'POST',
+      token: TOKENS.reception,
+      body: { stayId: 999, amount: 100, paymentMethod: 'Nakit' },
+    }),
+    404,
+    'RESOURCE_NOT_FOUND',
+  );
+
+  // Walk-in stay 2 without reservationId keeps reservationId null
+  const walkInPaymentRes = await requestApi(baseUrl, '/api/v1/payments', {
+    method: 'POST',
+    token: TOKENS.reception,
+    body: { stayId: 2, amount: 150, paymentMethod: 'Nakit' },
+  });
+  assert.equal(walkInPaymentRes.status, 201);
+  const walkInBody = await walkInPaymentRes.json();
+  assert.equal(walkInBody.payment.stayId, 2);
+  assert.equal(walkInBody.payment.reservationId, null);
+});
+
+test('check-in and addStayService pass request.user.id to personel_id / ekleyen_personel_id subqueries', async (t) => {
+  const { baseUrl, pool } = await startServer(t);
+
+  const checkInRes = await requestApi(baseUrl, '/api/v1/stays/check-in', {
+    method: 'POST',
+    token: TOKENS.reception,
+    body: { reservationId: 51, keyCardUid: 'CARD-51' },
+  });
+  assert.equal(checkInRes.status, 201);
+  const checkInInsert = pool.calls.find((call) => /^INSERT INTO Konaklama\b/i.test(call.sql.trim()));
+  assert.match(checkInInsert.sql, /personel_id/);
+  assert.match(checkInInsert.sql, /SELECT personel_id FROM Kullanici WHERE kullanici_id = \?/);
+  assert.deepEqual(checkInInsert.parameters, [51, 11, 102, 2, 'CARD-51', null]);
+
+  const serviceRes = await requestApi(baseUrl, '/api/v1/stays/1/services', {
+    method: 'POST',
+    token: TOKENS.manager,
+    body: { serviceId: 2, quantity: 1 },
+  });
+  assert.equal(serviceRes.status, 201);
+  const serviceInsert = pool.calls.find(
+    (call) => /^INSERT INTO KonaklamaHizmeti\b/i.test(call.sql.trim())
+      && !/RezervasyonTutmaHizmeti/.test(call.sql),
+  );
+  assert.match(serviceInsert.sql, /ekleyen_personel_id/);
+  assert.match(serviceInsert.sql, /SELECT personel_id FROM Kullanici WHERE kullanici_id = \?/);
+  assert.deepEqual(serviceInsert.parameters, [1, 2, 1, 650, 1]);
 });

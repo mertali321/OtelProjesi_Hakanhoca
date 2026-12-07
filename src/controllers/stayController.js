@@ -100,30 +100,36 @@ function validateOptionalCheckOutTime(value) {
   return formatDateToMysql(parsed);
 }
 
-function validateStaysListQuery(query) {
+function assertRequestBody(body, allowedKeys) {
+  assertPlainObject(body, 'İstek gövdesi geçerli bir nesne olmalıdır.');
+  assertAllowedKeys(body, allowedKeys, 'Geçersiz alan');
+}
+
+function parseStayId(request) {
+  return parsePositiveInt(request.params.id, 'Konaklama kimliği');
+}
+
+function validateListQuery(query, { idFields, statuses, statusLabel }) {
   const { limit, offset } = parsePagination(query);
   const filters = { limit, offset };
 
+  for (const field of idFields) {
+    if (query[field] !== undefined) {
+      filters[field] = parsePositiveInt(query[field], field);
+    }
+  }
+
   if (query.status !== undefined) {
-    filters.status = parseEnum(query.status, STAY_STATUSES, 'status', {
-      message: `status geçerli bir konaklama durumu olmalıdır (${STAY_STATUSES.join(', ')}).`,
+    filters.status = parseEnum(query.status, statuses, 'status', {
+      message: `status geçerli bir ${statusLabel} olmalıdır (${statuses.join(', ')}).`,
     });
-  }
-
-  if (query.roomId !== undefined) {
-    filters.roomId = parsePositiveInt(query.roomId, 'roomId');
-  }
-
-  if (query.guestId !== undefined) {
-    filters.guestId = parsePositiveInt(query.guestId, 'guestId');
   }
 
   return filters;
 }
 
 function validateCheckInBody(body) {
-  assertPlainObject(body, 'İstek gövdesi geçerli bir nesne olmalıdır.');
-  assertAllowedKeys(body, ALLOWED_CHECK_IN_FIELDS, 'Geçersiz alan');
+  assertRequestBody(body, ALLOWED_CHECK_IN_FIELDS);
 
   const hasReservationId = body.reservationId !== undefined && body.reservationId !== null;
   const hasGuestId = body.guestId !== undefined && body.guestId !== null;
@@ -149,8 +155,7 @@ function validateCheckInBody(body) {
 }
 
 function validateAddServiceBody(body) {
-  assertPlainObject(body, 'İstek gövdesi geçerli bir nesne olmalıdır.');
-  assertAllowedKeys(body, ALLOWED_ADD_SERVICE_FIELDS, 'Geçersiz alan');
+  assertRequestBody(body, ALLOWED_ADD_SERVICE_FIELDS);
 
   const serviceId = validateBodyPositiveInt(body.serviceId, 'serviceId');
   const quantity =
@@ -162,8 +167,7 @@ function validateAddServiceBody(body) {
 }
 
 function validateCheckOutBody(body) {
-  assertPlainObject(body, 'İstek gövdesi geçerli bir nesne olmalıdır.');
-  assertAllowedKeys(body, ALLOWED_CHECK_OUT_FIELDS, 'Geçersiz alan');
+  assertRequestBody(body, ALLOWED_CHECK_OUT_FIELDS);
 
   return {
     paymentMethod: validatePaymentMethod(body.paymentMethod),
@@ -172,30 +176,8 @@ function validateCheckOutBody(body) {
   };
 }
 
-function validatePaymentsListQuery(query) {
-  const { limit, offset } = parsePagination(query);
-  const filters = { limit, offset };
-
-  if (query.reservationId !== undefined) {
-    filters.reservationId = parsePositiveInt(query.reservationId, 'reservationId');
-  }
-
-  if (query.stayId !== undefined) {
-    filters.stayId = parsePositiveInt(query.stayId, 'stayId');
-  }
-
-  if (query.status !== undefined) {
-    filters.status = parseEnum(query.status, PAYMENT_STATUSES, 'status', {
-      message: `status geçerli bir ödeme durumu olmalıdır (${PAYMENT_STATUSES.join(', ')}).`,
-    });
-  }
-
-  return filters;
-}
-
 function validateCreatePaymentBody(body) {
-  assertPlainObject(body, 'İstek gövdesi geçerli bir nesne olmalıdır.');
-  assertAllowedKeys(body, ALLOWED_CREATE_PAYMENT_FIELDS, 'Geçersiz alan');
+  assertRequestBody(body, ALLOWED_CREATE_PAYMENT_FIELDS);
 
   const hasReservationId = body.reservationId !== undefined && body.reservationId !== null;
   const hasStayId = body.stayId !== undefined && body.stayId !== null;
@@ -228,32 +210,42 @@ export function createStayController(stayService) {
     },
 
     async listStays(request, response) {
-      const filters = validateStaysListQuery(request.query);
+      const filters = validateListQuery(request.query, {
+        idFields: ['roomId', 'guestId'],
+        statuses: STAY_STATUSES,
+        statusLabel: 'konaklama durumu',
+      });
       const result = await stayService.listStays(filters);
       response.status(200).json(result);
     },
 
     async getStayById(request, response) {
-      const stayId = parsePositiveInt(request.params.id, 'Konaklama kimliği');
+      const stayId = parseStayId(request);
       const result = await stayService.getStayById(stayId);
       response.status(200).json(result);
     },
 
     async checkIn(request, response) {
       const payload = validateCheckInBody(request.body);
-      const result = await stayService.checkIn(payload);
+      const result = await stayService.checkIn({
+        ...payload,
+        userId: request.user?.id ?? null,
+      });
       response.status(201).json(result);
     },
 
     async addStayService(request, response) {
-      const stayId = parsePositiveInt(request.params.id, 'Konaklama kimliği');
+      const stayId = parseStayId(request);
       const payload = validateAddServiceBody(request.body);
-      const result = await stayService.addStayService(stayId, payload);
+      const result = await stayService.addStayService(stayId, {
+        ...payload,
+        userId: request.user?.id ?? null,
+      });
       response.status(201).json(result);
     },
 
     async checkOut(request, response) {
-      const stayId = parsePositiveInt(request.params.id, 'Konaklama kimliği');
+      const stayId = parseStayId(request);
       const payload = validateCheckOutBody(request.body);
       const result = await stayService.checkOut(stayId, {
         ...payload,
@@ -263,7 +255,11 @@ export function createStayController(stayService) {
     },
 
     async listPayments(request, response) {
-      const filters = validatePaymentsListQuery(request.query);
+      const filters = validateListQuery(request.query, {
+        idFields: ['reservationId', 'stayId'],
+        statuses: PAYMENT_STATUSES,
+        statusLabel: 'ödeme durumu',
+      });
       const result = await stayService.listPayments(filters);
       response.status(200).json(result);
     },

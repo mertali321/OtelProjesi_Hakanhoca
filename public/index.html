@@ -33,6 +33,8 @@
 
         <button type="submit" id="login-submit" class="btn btn-primary btn-block">Oturum aç</button>
       </form>
+
+      <p class="login-return"><a href="/booking/">← Müşteri Rezervasyon Sitesine Dön</a></p>
     </div>
   </section>
 
@@ -58,6 +60,7 @@
         </nav>
 
         <div class="session-bar">
+          <a href="/panel/rooms/" class="btn btn-secondary btn-sm">Oda Paneli</a>
           <a href="/booking/" class="btn btn-secondary btn-sm">Müşteri Sitesi</a>
           <span id="session-badge" class="badge badge-info"></span>
           <button type="button" id="logout-btn" class="btn btn-secondary btn-sm">Çıkış yap</button>
@@ -76,12 +79,13 @@
             <p class="muted" id="overview-date-label">Bugünkü giriş, çıkış ve oda durumu özeti</p>
           </div>
           <div class="page-actions">
+            <a href="/panel/rooms/" class="btn btn-primary btn-sm">Oda Paneli</a>
             <button type="button" class="btn btn-secondary" id="btn-refresh-overview">Yenile</button>
             <button type="button" class="btn btn-primary" id="btn-quick-reservation">Yeni rezervasyon</button>
           </div>
         </div>
 
-        <div class="kpi-strip" role="region" aria-label="Otel özet sayıları">
+        <div class="kpi-strip" role="region" aria-label="Otel özet sayıları" tabindex="0">
           <div class="kpi-card">
             <span class="kpi-label">Toplam Oda</span>
             <strong class="kpi-value num" id="kpi-total-rooms">—</strong>
@@ -109,24 +113,26 @@
         </div>
 
         <div class="grid-two">
-          <article class="card">
+          <article class="card overview-arrivals">
             <div class="card-header">
               <h2>Bugünkü Girişler</h2>
               <span class="badge badge-success num" id="badge-checkins-count">0</span>
             </div>
-            <div class="table-scroll" role="region" aria-label="Bugünkü giriş listesi" tabindex="0">
+            <div class="table-scroll" role="region" aria-label="Bugünkü girişler listesi" tabindex="0">
               <table>
                 <thead>
                   <tr>
-                    <th scope="col">Oda</th>
                     <th scope="col">Misafir</th>
+                    <th scope="col">Oda</th>
                     <th scope="col">Rezervasyon</th>
-                    <th scope="col">Tarih</th>
+                    <th scope="col">Giriş tarihi</th>
+                    <th scope="col">Fiili giriş saati</th>
+                    <th scope="col">Durum</th>
                     <th scope="col">İşlem</th>
                   </tr>
                 </thead>
                 <tbody id="overview-checkins-body">
-                  <tr><td colspan="5" class="table-state">Yükleniyor...</td></tr>
+                  <tr><td colspan="7" class="table-state">Yükleniyor...</td></tr>
                 </tbody>
               </table>
             </div>
@@ -155,6 +161,33 @@
             </div>
           </article>
         </div>
+
+        <article class="card card-highlight">
+          <div class="card-header">
+            <div>
+              <h2>Geçici Oda Ayırmaları</h2>
+              <p class="muted">Müşterinin talep göndermeden önce ayırdığı odalar.</p>
+            </div>
+            <span class="badge badge-warning num" id="badge-active-holds-count">0</span>
+          </div>
+          <div class="table-scroll" role="region" aria-label="Geçici oda ayırmaları" tabindex="0">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Oda No</th>
+                  <th scope="col">Oda Türü</th>
+                  <th scope="col">Misafir</th>
+                  <th scope="col">Giriş – Çıkış</th>
+                  <th scope="col">Tutar</th>
+                  <th scope="col">Kilit Durumu</th>
+                </tr>
+              </thead>
+              <tbody id="overview-active-holds-body">
+                <tr><td colspan="6" class="table-state">Yükleniyor...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
 
         <article class="card">
           <div class="card-header">
@@ -189,6 +222,7 @@
             <p class="muted">Oda durumlarını güncelleyin; yönetici yetkisiyle yeni oda veya tür ekleyin.</p>
           </div>
           <div class="page-actions">
+            <a href="/panel/rooms/" class="btn btn-primary btn-sm">Oda Paneli</a>
             <button type="button" class="btn btn-secondary" id="btn-refresh-rooms">Yenile</button>
           </div>
         </div>
@@ -241,10 +275,11 @@
                   <th scope="col">Metrekare</th>
                   <th scope="col">Varsayılan Fiyat</th>
                   <th scope="col">Açıklama</th>
+                  <th scope="col">İşlem</th>
                 </tr>
               </thead>
               <tbody id="room-types-body">
-                <tr><td colspan="6" class="table-state">Yükleniyor...</td></tr>
+                <tr><td colspan="7" class="table-state">Yükleniyor...</td></tr>
               </tbody>
             </table>
           </div>
@@ -360,10 +395,11 @@
                     <th scope="col">E-posta</th>
                     <th scope="col">Uyruk</th>
                     <th scope="col">Durum</th>
+                    <th scope="col">İşlem</th>
                   </tr>
                 </thead>
                 <tbody id="guests-body">
-                  <tr><td colspan="6" class="table-state">Yükleniyor...</td></tr>
+                  <tr><td colspan="7" class="table-state">Yükleniyor...</td></tr>
                 </tbody>
               </table>
             </div>
@@ -554,6 +590,7 @@
               <option value="Ayrildi">Ayrılanlar</option>
             </select>
             <button type="button" class="btn btn-secondary" id="btn-refresh-stays">Yenile</button>
+            <button type="button" class="btn btn-primary" id="btn-walkin-checkin">Kapıdan Check-in</button>
           </div>
         </div>
 
@@ -641,7 +678,7 @@
             </form>
           </div>
 
-          <div class="kpi-strip" id="monthly-kpi-strip" role="region" aria-label="Aylık rapor özeti">
+          <div class="kpi-strip" id="monthly-kpi-strip" role="region" aria-label="Aylık rapor özeti" tabindex="0">
             <div class="kpi-card">
               <span class="kpi-label">Dönem</span>
               <strong class="kpi-value num" id="rep-month-start">—</strong>

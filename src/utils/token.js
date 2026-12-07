@@ -4,7 +4,7 @@ export const TOKEN_TTL_SECONDS = 900;
 export const TOKEN_ISSUER = 'otel-yonetim-sistemi';
 export const TOKEN_AUDIENCE = 'otel-management-api';
 
-export function createAccessToken(userId, jwtSecret) {
+export function createAccessToken(userId, jwtSecret, audience = TOKEN_AUDIENCE) {
   if (!Number.isSafeInteger(userId) || userId < 1) {
     throw new Error('Token için geçerli bir kullanıcı kimliği gereklidir.');
   }
@@ -13,12 +13,12 @@ export function createAccessToken(userId, jwtSecret) {
     algorithm: 'HS256',
     subject: String(userId),
     issuer: TOKEN_ISSUER,
-    audience: TOKEN_AUDIENCE,
+    audience,
     expiresIn: TOKEN_TTL_SECONDS,
   });
 }
 
-export function verifyAccessToken(token, jwtSecret) {
+export function verifyAccessToken(token, jwtSecret, audience = TOKEN_AUDIENCE) {
   if (typeof token !== 'string' || token.length > 4096) {
     throw new Error('Geçersiz erişim tokenı.');
   }
@@ -26,7 +26,7 @@ export function verifyAccessToken(token, jwtSecret) {
   const payload = jwt.verify(token, jwtSecret, {
     algorithms: ['HS256'],
     issuer: TOKEN_ISSUER,
-    audience: TOKEN_AUDIENCE,
+    audience,
     maxAge: TOKEN_TTL_SECONDS,
   });
 

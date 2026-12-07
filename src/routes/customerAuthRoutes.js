@@ -2,29 +2,16 @@ import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { createCustomerAuthModel } from '../models/customerAuthModel.js';
 import { createCustomerAuthService } from '../services/customerAuthService.js';
-import { noStore } from '../middlewares/auth.js';
+import { createAuthenticate, noStore } from '../middlewares/auth.js';
 import { createAppError } from '../utils/errors.js';
 
-export function createCustomerAuthenticate({ pool, jwtSecret }) {
-  const service = createCustomerAuthService({ model: createCustomerAuthModel(pool), jwtSecret });
-  return async function authenticateCustomer(request, response, next) {
-    response.set('Cache-Control', 'no-store');
-    const match = /^Bearer ([^\s]+)$/i.exec(request.get('Authorization') || '');
-    if (!match) {
-      response.set('WWW-Authenticate', 'Bearer');
-      next(createAppError('UNAUTHORIZED', 'Geçerli bir müşteri oturumu gereklidir.', 401));
-      return;
-    }
-    try {
-      request.customer = await service.authenticate(match[1]);
-      next();
-    } catch (error) {
-      if (error.code === 'UNAUTHORIZED') {
-        response.set('WWW-Authenticate', 'Bearer');
-      }
-      next(error);
-    }
-  };
+export function createCustomerAuthenticate({ pool, jwtSecret, service: existingService }) {
+  const service = existingService ?? createCustomerAuthService({ model: createCustomerAuthModel(pool), jwtSecret });
+  return createAuthenticate(service, {
+    property: 'customer',
+    cacheControlNoStore: true,
+    createMissingError: () => createAppError('UNAUTHORIZED', 'Geçerli bir müşteri oturumu gereklidir.', 401),
+  });
 }
 
 export function createCustomerAuthRouter({ pool, jwtSecret }) {
@@ -48,7 +35,7 @@ export function createCustomerAuthRouter({ pool, jwtSecret }) {
   router.post('/login', authLimiter, async (request, response) => {
     response.status(200).json(await service.login(request.body));
   });
-  router.get('/me', createCustomerAuthenticate({ pool, jwtSecret }), (request, response) => {
+  router.get('/me', createCustomerAuthenticate({ pool, jwtSecret, service }), (request, response) => {
     response.status(200).json({ user: request.customer });
   });
 

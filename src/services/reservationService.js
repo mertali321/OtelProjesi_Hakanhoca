@@ -56,6 +56,42 @@ function mapDatabaseError(error) {
 }
 
 export function createReservationService(reservationModel) {
+  async function loadReservation(id, notFoundMessage = 'Rezervasyon bulunamadı.') {
+    const reservation = await reservationModel.findById(id);
+    if (!reservation) {
+      throw createAppError('RESOURCE_NOT_FOUND', notFoundMessage, 404);
+    }
+    return reservation;
+  }
+
+  async function calculateTotalPriceForRoom(roomId, checkIn, checkOut) {
+    const roomTypeId = await reservationModel.findRoomTypeIdByRoomId(roomId);
+    if (roomTypeId === null) {
+      throw createAppError('RESOURCE_NOT_FOUND', 'Belirtilen oda bulunamadı.', 404);
+    }
+
+    try {
+      return await reservationModel.calculateRoomPrice({ roomTypeId, checkIn, checkOut });
+    } catch (error) {
+      mapDatabaseError(error);
+    }
+  }
+
+  async function applyReservationUpdate(id, operation) {
+    let updated;
+    try {
+      updated = await operation();
+    } catch (error) {
+      mapDatabaseError(error);
+    }
+
+    if (!updated) {
+      throw createAppError('RESOURCE_NOT_FOUND', 'Rezervasyon bulunamadı.', 404);
+    }
+
+    return { reservation: await loadReservation(id) };
+  }
+
   return {
     async checkAvailability({ checkIn, checkOut, roomTypeId }) {
       try {
@@ -76,30 +112,13 @@ export function createReservationService(reservationModel) {
     },
 
     async getReservationById(id) {
-      const reservation = await reservationModel.findById(id);
-      if (!reservation) {
-        throw createAppError('RESOURCE_NOT_FOUND', 'Rezervasyon bulunamadı.', 404);
-      }
-
-      return { reservation };
+      return { reservation: await loadReservation(id) };
     },
 
     async createReservation(data, createdByUserId = null) {
-      const roomTypeId = await reservationModel.findRoomTypeIdByRoomId(data.roomId);
-      if (roomTypeId === null) {
-        throw createAppError('RESOURCE_NOT_FOUND', 'Belirtilen oda bulunamadı.', 404);
-      }
-
-      let totalPrice;
-      try {
-        totalPrice = await reservationModel.calculateRoomPrice({
-          roomTypeId,
-          checkIn: data.checkIn,
-          checkOut: data.checkOut,
-        });
-      } catch (error) {
-        mapDatabaseError(error);
-      }
+      const totalPrice = reservationModel.onlineBookingEnabled
+        ? null
+        : await calculateTotalPriceForRoom(data.roomId, data.checkIn, data.checkOut);
 
       let insertedId;
       try {
@@ -120,20 +139,13 @@ export function createReservationService(reservationModel) {
         mapDatabaseError(error);
       }
 
-      const reservation = await reservationModel.findById(insertedId);
-      if (!reservation) {
-        throw createAppError('RESOURCE_NOT_FOUND', 'Oluşturulan rezervasyon bulunamadı.', 404);
-      }
-
-      return { reservation };
+      return {
+        reservation: await loadReservation(insertedId, 'Oluşturulan rezervasyon bulunamadı.'),
+      };
     },
 
     async updateReservation(id, fields) {
-      const existing = await reservationModel.findById(id);
-      if (!existing) {
-        throw createAppError('RESOURCE_NOT_FOUND', 'Rezervasyon bulunamadı.', 404);
-      }
-
+      const existing = await loadReservation(id);
       assertEditableReservation(existing, fields);
 
       const nextRoomId = fields.roomId !== undefined ? fields.roomId : existing.roomId;
@@ -159,77 +171,26 @@ export function createReservationService(reservationModel) {
           throw createAppError('VALIDATION_ERROR', 'Rezervasyon için oda seçilmelidir.', 400);
         }
 
-        const roomTypeId = await reservationModel.findRoomTypeIdByRoomId(nextRoomId);
-        if (roomTypeId === null) {
-          throw createAppError('RESOURCE_NOT_FOUND', 'Belirtilen oda bulunamadı.', 404);
-        }
-
-        try {
-          updateFields.totalPrice = await reservationModel.calculateRoomPrice({
-            roomTypeId,
-            checkIn: nextCheckIn,
-            checkOut: nextCheckOut,
-          });
-        } catch (error) {
-          mapDatabaseError(error);
+        if (!reservationModel.onlineBookingEnabled) {
+          updateFields.totalPrice = await calculateTotalPriceForRoom(
+            nextRoomId,
+            nextCheckIn,
+            nextCheckOut,
+          );
         }
       }
 
-      let updated;
-      try {
-        updated = await reservationModel.update(id, updateFields);
-      } catch (error) {
-        mapDatabaseError(error);
-      }
-
-      if (!updated) {
-        throw createAppError('RESOURCE_NOT_FOUND', 'Rezervasyon bulunamadı.', 404);
-      }
-
-      const reservation = await reservationModel.findById(id);
-      if (!reservation) {
-        throw createAppError('RESOURCE_NOT_FOUND', 'Rezervasyon bulunamadı.', 404);
-      }
-
-      return { reservation };
+      return applyReservationUpdate(id, () => reservationModel.update(id, updateFields));
     },
 
     async approveReservation(id, approvedByUserId) {
-      let approved;
-      try {
-        approved = await reservationModel.approve(id, approvedByUserId);
-      } catch (error) {
-        mapDatabaseError(error);
-      }
-      if (!approved) {
-        throw createAppError('RESOURCE_NOT_FOUND', 'Rezervasyon bulunamadı.', 404);
-      }
-      return this.getReservationById(id);
+      return applyReservationUpdate(id, () => reservationModel.approve(id, approvedByUserId));
     },
 
     async cancelReservation(id) {
-      const existing = await reservationModel.findById(id);
-      if (!existing) {
-        throw createAppError('RESOURCE_NOT_FOUND', 'Rezervasyon bulunamadı.', 404);
-      }
+      const existing = await loadReservation(id);
       assertEditableReservation(existing);
-      let updated;
-      try {
-        updated = await reservationModel.cancel(id);
-      } catch (error) {
-        mapDatabaseError(error);
-      }
-
-      if (!updated) {
-        throw createAppError('RESOURCE_NOT_FOUND', 'Rezervasyon bulunamadı.', 404);
-      }
-
-      const reservation = await reservationModel.findById(id);
-      if (!reservation) {
-        throw createAppError('RESOURCE_NOT_FOUND', 'Rezervasyon bulunamadı.', 404);
-      }
-
-      return { reservation };
+      return applyReservationUpdate(id, () => reservationModel.cancel(id));
     },
   };
 }

@@ -139,6 +139,7 @@ async function lockEditableReservation(connection, id, initialRoomId, fields) {
 
 export function createReservationModel(pool, { onlineBookingEnabled = false } = {}) {
   return {
+    onlineBookingEnabled: Boolean(onlineBookingEnabled),
     /**
      * Amaç: Seçilen tarih aralığı ve oda tipi için müsait odaları ve hesaplanan tutarları listeler.
      * Tablolar: Oda, OdaTipi, Rezervasyon, RezervasyonTutma (okuma).
@@ -414,11 +415,14 @@ export function createReservationModel(pool, { onlineBookingEnabled = false } = 
         if (!room) {
           throw createAppError('CONFLICT', 'Onay için rezervasyona geçerli bir oda atanmalıdır.', 409);
         }
+        // Re-read values under reservation lock before checking inventory.
+        // Legacy schemas omit the online-hold table but still check stays and reservations.
+        await assertRoomBookable(connection, {
+          roomId: current.roomId, checkIn: current.checkIn, checkOut: current.checkOut,
+          adults: Number(current.adults), children: Number(current.children),
+          excludeReservationId: id, includeHolds: onlineBookingEnabled,
+        }, room);
         if (onlineBookingEnabled) {
-          await assertRoomBookable(connection, {
-            roomId: current.roomId, checkIn: current.checkIn, checkOut: current.checkOut,
-            adults: current.adults, children: current.children, excludeReservationId: id,
-          }, room);
           const [holds] = await connection.execute(
             `SELECT tutma_id AS id, toplam_tutar AS totalPrice
              FROM RezervasyonTutma WHERE rezervasyon_id = ? LIMIT 1 FOR UPDATE`, [id],

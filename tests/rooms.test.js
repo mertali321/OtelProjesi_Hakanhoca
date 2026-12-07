@@ -60,6 +60,7 @@ function createFakePool({
     [20, 'Suit'],
   ]),
   referencedRoomIds = new Set(),
+  activeStayRoomIds = new Set(),
 } = {}) {
   const store = rooms.map((room) => ({ ...room }));
   const calls = [];
@@ -78,6 +79,11 @@ function createFakePool({
     async execute(sql, parameters = []) {
       calls.push({ sql, parameters });
       const normalized = sql.replace(/\s+/g, ' ').trim();
+
+      if (/^SELECT COUNT\(\*\) AS activeCount FROM Konaklama/i.test(normalized)) {
+        const id = parameters[0];
+        return [[{ activeCount: activeStayRoomIds.has(id) ? 1 : 0 }], []];
+      }
 
       if (/^SELECT /i.test(normalized) && /WHERE o\.oda_id = \?/i.test(normalized)) {
         const id = parameters[0];
@@ -525,6 +531,34 @@ test('PATCH /api/v1/rooms/:id/status allows Resepsiyon and Yonetici, rejects inv
     404,
     'RESOURCE_NOT_FOUND',
   );
+});
+
+test('PATCH /api/v1/rooms/:id/status and PATCH /api/v1/rooms/:id reject setting Bos when room has active stay (409)', async (t) => {
+  const { baseUrl, pool } = await startServer(t, {
+    activeStayRoomIds: new Set([2]),
+  });
+
+  await expectError(
+    await requestApi(baseUrl, '/api/v1/rooms/2/status', {
+      method: 'PATCH',
+      token: TOKENS.reception,
+      body: { status: 'Bos' },
+    }),
+    409,
+    'CONFLICT',
+  );
+
+  await expectError(
+    await requestApi(baseUrl, '/api/v1/rooms/2', {
+      method: 'PATCH',
+      token: TOKENS.manager,
+      body: { status: 'Bos' },
+    }),
+    409,
+    'CONFLICT',
+  );
+
+  assert.equal(pool.store.find((room) => room.id === 2).status, 'Temizlikte');
 });
 
 test('DELETE /api/v1/rooms/:id returns 204, 404 when missing, 403 for Resepsiyon, and 409 on FK constraint', async (t) => {

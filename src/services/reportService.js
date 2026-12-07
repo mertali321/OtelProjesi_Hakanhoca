@@ -4,6 +4,10 @@ export const AUDIT_ACTIONS = ['INSERT', 'UPDATE', 'DELETE', 'LOGIN', 'LOGOUT'];
 
 export function createReportService(reportModel) {
   return {
+    async getTodayArrivals() {
+      return { items: await reportModel.findTodayArrivals() };
+    },
+
     async getDailyMovements() {
       const [movements, overdueOrWalkIn] = await Promise.all([
         reportModel.findDailyMovements(),
@@ -75,6 +79,11 @@ export function createReportService(reportModel) {
 
     async listAuditLogs(filters = {}) {
       const items = await reportModel.findAuditLogs(filters);
+      return { items };
+    },
+
+    async getActiveHolds() {
+      const items = await reportModel.findActiveHolds();
       return { items };
     },
   };

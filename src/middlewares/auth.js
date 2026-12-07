@@ -9,18 +9,25 @@ export function noStore(request, response, next) {
   next();
 }
 
-export function createAuthenticate(authService) {
+export function createAuthenticate(authService, {
+  property = 'user',
+  createMissingError = unauthorized,
+  cacheControlNoStore = false,
+} = {}) {
   return async function authenticate(request, response, next) {
+    if (cacheControlNoStore) {
+      response.set('Cache-Control', 'no-store');
+    }
     const match = /^Bearer ([^\s]+)$/i.exec(request.get('Authorization') || '');
 
     if (!match) {
       response.set('WWW-Authenticate', 'Bearer');
-      next(unauthorized());
+      next(createMissingError());
       return;
     }
 
     try {
-      request.user = await authService.authenticate(match[1]);
+      request[property] = await authService.authenticate(match[1]);
       next();
     } catch (error) {
       if (error.code === 'UNAUTHORIZED') {

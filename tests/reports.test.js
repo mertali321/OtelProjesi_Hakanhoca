@@ -10,14 +10,60 @@ import { createReportController } from '../src/controllers/reportController.js';
 import { createReportRoutes } from '../src/routes/reportRoutes.js';
 import { errorHandler, notFound } from '../src/middlewares/errorHandler.js';
 
+test('today-arrivals returns real names, reservation codes, date-only plans and actual check-in times', async (t) => {
+  const { baseUrl, pool } = await startServer(t);
+  const response = await requestApi(baseUrl, '/api/v1/reports/today-arrivals', { token: TOKENS.reception });
+  assert.equal(response.status, 200);
+  const { items } = await response.json();
+  assert.equal(items.length, 3);
+  assert.deepEqual(items[0], {
+    reservationId: 101, reservationCode: 'WEB-ARRIVAL-1', guestId: 10,
+    guestFullName: 'Ada Akarsu', roomId: 1, roomNumber: '101',
+    plannedArrivalDate: '2026-04-15', actualArrivalTime: null, status: 'Onaylandi', stayId: null,
+  });
+  assert.equal(items[1].actualArrivalTime, '2026-04-15 14:35:00');
+  assert.equal(items[1].stayId, 201);
+  assert.equal(items[1].status, 'GirisYapildi');
+  assert.equal(items[2].reservationCode, null);
+  assert.equal(items[2].plannedArrivalDate, null);
+  assert.equal(items[2].guestFullName, 'Ceren Çınar');
+  assert.match(pool.calls[0].sql, /CONCAT_WS\(' ', m\.ad, m\.soyad\)/);
+  assert.match(pool.calls[0].sql, /r\.giris_tarihi = CURRENT_DATE/);
+  assert.match(pool.calls[0].sql, /k\.fiili_giris_zamani >= CURRENT_DATE/);
+  assert.match(pool.calls[0].sql, /WHERE k\.rezervasyon_id IS NULL/);
+  assert.match(pool.calls[0].sql, /SELECT MAX\(latest\.konaklama_id\)/);
+});
+
+test('today-arrivals enforces staff authorization and returns empty results safely', async (t) => {
+  const { baseUrl, pool } = await startServer(t, { todayArrivals: [] });
+  await expectError(await requestApi(baseUrl, '/api/v1/reports/today-arrivals'), 401, 'UNAUTHORIZED');
+  await expectError(await requestApi(baseUrl, '/api/v1/reports/today-arrivals', {
+    token: TOKENS.guest,
+  }), 403, 'FORBIDDEN');
+  assert.equal(pool.calls.length, 0);
+  const response = await requestApi(baseUrl, '/api/v1/reports/today-arrivals', { token: TOKENS.manager });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { items: [] });
+});
+
+test('disabled online feature returns empty active holds without touching online tables or views', async (t) => {
+  const { baseUrl, pool } = await startServer(t);
+  const response = await requestApi(baseUrl, '/api/v1/reports/active-holds', { token: TOKENS.reception });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { items: [] });
+  assert.equal(pool.calls.length, 0);
+});
+
 const TOKENS = {
   manager: 'token-manager',
   reception: 'token-reception',
+  guest: 'token-guest',
 };
 
 const USERS = {
   [TOKENS.manager]: { id: 1, username: 'yonetici', role: 'Yonetici' },
   [TOKENS.reception]: { id: 2, username: 'resepsiyon', role: 'Resepsiyon' },
+  [TOKENS.guest]: { id: 3, username: 'misafir', role: 'Misafir' },
 };
 
 function createFakeAuthService() {
@@ -35,6 +81,19 @@ function createFakeAuthService() {
 }
 
 function createFakePool({
+  todayArrivals = [
+    { reservationId: 101, reservationCode: 'WEB-ARRIVAL-1', guestId: 10,
+      guestFullName: 'Ada Akarsu', roomId: 1, roomNumber: '101',
+      plannedArrivalDate: '2026-04-15', actualArrivalTime: null, status: 'Onaylandi', stayId: null },
+    { reservationId: 102, reservationCode: 'WEB-ARRIVAL-2', guestId: 11,
+      guestFullName: 'Bora Aydın', roomId: 2, roomNumber: '102',
+      plannedArrivalDate: '2026-04-15', actualArrivalTime: '2026-04-15 14:35:00',
+      status: 'GirisYapildi', stayId: 201 },
+    { reservationId: null, reservationCode: null, guestId: 12,
+      guestFullName: 'Ceren Çınar', roomId: 3, roomNumber: '103',
+      plannedArrivalDate: null, actualArrivalTime: '2026-04-15 15:10:00',
+      status: 'DevamEdiyor', stayId: 202 },
+  ],
   dailyMovements = [
     {
       hareket: 'Giris',
@@ -158,6 +217,48 @@ function createFakePool({
       details: JSON.stringify({ once: { durum: 'Onaylandi' }, sonra: { durum: 'Iptal' } }),
     },
   ],
+  activeHolds = [
+    {
+      tutma_id: 'hold-uuid-1',
+      oda_id: 1,
+      oda_numarasi: '101',
+      oda_tipi_id: 1,
+      tip_adi: 'Standart',
+      misafir_id: 10,
+      ad: 'Ada',
+      soyad: 'Akarsu',
+      giris_tarihi: new Date(2026, 3, 20),
+      cikis_tarihi: '2026-04-23',
+      toplam_tutar: '7200.50',
+      baslangic_zamani: new Date('2026-04-15T10:00:00.000Z'),
+      bitis_zamani: new Date('2026-04-15T10:05:00.000Z'),
+      son_gorulme_zamani: null,
+      kalan_tekil_saniye: 210,
+      odadaki_aktif_bakan_sayisi: 1,
+      izin_verilen_bakan_kotasi: 1,
+      kilit_durumu: 'Secildi_OdemeBekliyor',
+    },
+    {
+      tutma_id: 'hold-uuid-2',
+      oda_id: 4,
+      oda_numarasi: '201',
+      oda_tipi_id: 3,
+      tip_adi: 'Suit',
+      misafir_id: 14,
+      ad: 'Ege',
+      soyad: 'Yılmaz',
+      giris_tarihi: '2026-04-21',
+      cikis_tarihi: '2026-04-24',
+      toplam_tutar: '15000.00',
+      baslangic_zamani: new Date('2026-04-15T10:02:00.000Z'),
+      bitis_zamani: new Date('2026-04-15T10:02:00.000Z'),
+      son_gorulme_zamani: null,
+      kalan_tekil_saniye: 0,
+      odadaki_aktif_bakan_sayisi: 2,
+      izin_verilen_bakan_kotasi: 1,
+      kilit_durumu: 'Secildi_OdemeBekliyor',
+    },
+  ],
   monthlyHandler = null,
 } = {}) {
   const calls = [];
@@ -168,6 +269,9 @@ function createFakePool({
       calls.push({ sql, parameters });
       const normalized = sql.replace(/\s+/g, ' ').trim();
 
+      if (/AS plannedArrivalDate/i.test(normalized)) {
+        return [todayArrivals.map((row) => ({ ...row })), []];
+      }
       if (/FROM vw_gunluk_giris_cikis/i.test(normalized)) {
         return [dailyMovements.map((row) => ({ ...row })), []];
       }
@@ -178,6 +282,10 @@ function createFakePool({
 
       if (/FROM vw_oda_durumu/i.test(normalized)) {
         return [roomStatus.map((row) => ({ ...row })), []];
+      }
+
+      if (/FROM RezervasyonTutma AS h/i.test(normalized)) {
+        return [activeHolds.map((row) => ({ ...row })), []];
       }
 
       if (/^CALL sp_aylik_rapor\(\?, \?\)$/i.test(normalized)) {
@@ -223,7 +331,7 @@ function createFakePool({
 async function startServer(t, poolOptions) {
   const pool = createFakePool(poolOptions);
   const authService = createFakeAuthService();
-  const reportModel = createReportModel(pool);
+  const reportModel = createReportModel(pool, { onlineBookingEnabled: poolOptions?.onlineBookingEnabled ?? false });
   const reportService = createReportService(reportModel);
   const reportController = createReportController(reportService);
 
@@ -329,6 +437,67 @@ test('GET /api/v1/reports/room-status returns summary counts and sorted room ite
   assert.equal(body.items[0].roomNumber, '101');
   assert.equal(body.items[0].lastCleanedAt, '2026-04-14T09:00:00.000Z');
   assert.match(pool.calls[0].sql, /FROM vw_oda_durumu\s+ORDER BY oda_numarasi ASC/i);
+});
+
+test('GET /api/v1/reports/active-holds enforces staff roles and returns mapped active holds', async (t) => {
+  const { baseUrl, pool } = await startServer(t, { onlineBookingEnabled: true });
+
+  await expectError(
+    await requestApi(baseUrl, '/api/v1/reports/active-holds'),
+    401,
+    'UNAUTHORIZED',
+  );
+
+  await expectError(
+    await requestApi(baseUrl, '/api/v1/reports/active-holds', { token: TOKENS.guest }),
+    403,
+    'FORBIDDEN',
+  );
+
+  const receptionRes = await requestApi(baseUrl, '/api/v1/reports/active-holds', {
+    token: TOKENS.reception,
+  });
+  assert.equal(receptionRes.status, 200);
+  const receptionBody = await receptionRes.json();
+
+  assert.equal(receptionBody.items.length, 2);
+  assert.deepEqual(receptionBody.items[0], {
+    holdId: 'hold-uuid-1',
+    roomId: 1,
+    roomNumber: '101',
+    roomTypeId: 1,
+    roomTypeName: 'Standart',
+    guestId: 10,
+    firstName: 'Ada',
+    lastName: 'Akarsu',
+    checkIn: '2026-04-20',
+    checkOut: '2026-04-23',
+    totalPrice: 7200.5,
+    startedAt: '2026-04-15T10:00:00.000Z',
+    expiresAt: '2026-04-15T10:05:00.000Z',
+    lastSeenAt: null,
+    remainingExclusiveSeconds: 210,
+    activeViewers: 1,
+    allowedViewers: 1,
+    lockStatus: 'Secildi_OdemeBekliyor',
+  });
+  assert.equal(receptionBody.items[1].lockStatus, 'Secildi_OdemeBekliyor');
+  assert.equal(receptionBody.items[1].activeViewers, 2);
+  assert.equal(receptionBody.items[1].allowedViewers, 1);
+  assert.match(
+    pool.calls[0].sql,
+    /h\.bitis_zamani > UTC_TIMESTAMP\(6\)/i,
+  );
+  assert.match(pool.calls[0].sql, /other\.giris_tarihi < h\.cikis_tarihi/);
+  assert.match(pool.calls[0].sql, /other\.cikis_tarihi > h\.giris_tarihi/);
+  assert.doesNotMatch(pool.calls[0].sql, /vw_secili_odeme_bekleyen_odalar|h\.son_gorulme_zamani/);
+
+  const managerRes = await requestApi(baseUrl, '/api/v1/reports/active-holds', {
+    token: TOKENS.manager,
+  });
+  assert.equal(managerRes.status, 200);
+  const managerBody = await managerRes.json();
+  assert.equal(managerBody.items.length, 2);
 });
 
 test('GET /api/v1/reports/monthly enforces Yonetici role, validates params, and calls sp_aylik_rapor', async (t) => {

@@ -1,13 +1,11 @@
 import { pbkdf2, randomBytes } from 'node:crypto';
 import { promisify } from 'node:util';
-import jwt from 'jsonwebtoken';
 import { verifyPassword } from '../utils/password.js';
 import { createAppError } from '../utils/errors.js';
+import { TOKEN_TTL_SECONDS, createAccessToken, verifyAccessToken } from '../utils/token.js';
 
 const deriveKey = promisify(pbkdf2);
 const passwordIterations = 600000;
-const tokenTtlSeconds = 900;
-const tokenIssuer = 'otel-yonetim-sistemi';
 export const CUSTOMER_TOKEN_AUDIENCE = 'otel-customer-api';
 
 function validateObject(body, fields) {
@@ -52,31 +50,8 @@ function publicCustomer(user) {
 }
 
 function sessionResponse(user, jwtSecret) {
-  const token = jwt.sign({}, jwtSecret, {
-    algorithm: 'HS256',
-    subject: String(user.id),
-    issuer: tokenIssuer,
-    audience: CUSTOMER_TOKEN_AUDIENCE,
-    expiresIn: tokenTtlSeconds,
-  });
-  return { token, tokenType: 'Bearer', expiresIn: tokenTtlSeconds, user: publicCustomer(user) };
-}
-
-function verifyCustomerToken(token, jwtSecret) {
-  if (typeof token !== 'string' || token.length > 4096) {
-    throw new Error('Invalid customer token');
-  }
-  const payload = jwt.verify(token, jwtSecret, {
-    algorithms: ['HS256'], issuer: tokenIssuer, audience: CUSTOMER_TOKEN_AUDIENCE, maxAge: tokenTtlSeconds,
-  });
-  if (typeof payload !== 'object' || payload === null
-      || typeof payload.sub !== 'string' || !/^[1-9]\d*$/.test(payload.sub)
-      || !Number.isSafeInteger(Number(payload.sub))
-      || !Number.isSafeInteger(payload.iat) || !Number.isSafeInteger(payload.exp)
-      || payload.exp <= payload.iat || payload.exp - payload.iat > tokenTtlSeconds) {
-    throw new Error('Invalid customer token claims');
-  }
-  return Number(payload.sub);
+  const token = createAccessToken(Number(user.id), jwtSecret, CUSTOMER_TOKEN_AUDIENCE);
+  return { token, tokenType: 'Bearer', expiresIn: TOKEN_TTL_SECONDS, user: publicCustomer(user) };
 }
 
 export function createCustomerAuthService({ model, jwtSecret }) {
@@ -125,7 +100,7 @@ export function createCustomerAuthService({ model, jwtSecret }) {
     async authenticate(token) {
       let id;
       try {
-        id = verifyCustomerToken(token, jwtSecret);
+        id = verifyAccessToken(token, jwtSecret, CUSTOMER_TOKEN_AUDIENCE);
       } catch {
         throw createAppError('UNAUTHORIZED', 'Geçerli bir müşteri oturumu gereklidir.', 401);
       }

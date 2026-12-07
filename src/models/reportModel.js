@@ -1,3 +1,7 @@
+function toNullableNumber(value) {
+  return value == null ? null : Number(value);
+}
+
 function formatDateOnly(value) {
   if (value === null || value === undefined) {
     return null;
@@ -45,12 +49,12 @@ function parseDetails(value) {
 function mapDailyMovement(row) {
   return {
     movement: row.hareket ?? row.movement,
-    reservationId: row.rezervasyon_id != null ? Number(row.rezervasyon_id) : (row.reservationId != null ? Number(row.reservationId) : null),
-    stayId: row.konaklama_id != null ? Number(row.konaklama_id) : (row.stayId != null ? Number(row.stayId) : null),
+    reservationId: toNullableNumber(row.rezervasyon_id ?? row.reservationId),
+    stayId: toNullableNumber(row.konaklama_id ?? row.stayId),
     guestId: Number(row.misafir_id ?? row.guestId),
     firstName: row.ad ?? row.firstName,
     lastName: row.soyad ?? row.lastName,
-    roomId: row.oda_id != null ? Number(row.oda_id) : (row.roomId != null ? Number(row.roomId) : null),
+    roomId: toNullableNumber(row.oda_id ?? row.roomId),
     roomNumber: row.oda_numarasi ?? row.roomNumber ?? null,
     plannedDate: formatDateOnly(row.planlanan_tarih ?? row.plannedDate),
   };
@@ -59,7 +63,7 @@ function mapDailyMovement(row) {
 function mapOverdueOrWalkIn(row) {
   return {
     stayId: Number(row.stayId ?? row.konaklama_id),
-    reservationId: row.reservationId != null ? Number(row.reservationId) : (row.rezervasyon_id != null ? Number(row.rezervasyon_id) : null),
+    reservationId: toNullableNumber(row.reservationId ?? row.rezervasyon_id),
     guestId: Number(row.guestId ?? row.misafir_id),
     firstName: row.firstName ?? row.ad,
     lastName: row.lastName ?? row.soyad,
@@ -102,19 +106,87 @@ function mapMonthlyReport(row) {
 function mapAuditLog(row) {
   return {
     id: Number(row.id ?? row.log_id),
-    userId: row.userId != null ? Number(row.userId) : (row.kullanici_id != null ? Number(row.kullanici_id) : null),
+    userId: toNullableNumber(row.userId ?? row.kullanici_id),
     username: row.username ?? row.kullanici_adi ?? null,
     action: row.action ?? row.islem_turu,
     tableName: row.tableName ?? row.etkilenen_tablo,
-    recordId: row.recordId != null ? Number(row.recordId) : (row.kayit_id != null ? Number(row.kayit_id) : null),
+    recordId: toNullableNumber(row.recordId ?? row.kayit_id),
     createdAt: formatDateTime(row.createdAt ?? row.islem_zamani),
     ipAddress: row.ipAddress ?? row.ip_adresi ?? null,
     details: parseDetails(row.details ?? row.yapilan_islem_detayi),
   };
 }
 
-export function createReportModel(pool) {
+function mapActiveHold(row) {
   return {
+    holdId: String(row.tutma_id ?? row.holdId),
+    roomId: Number(row.oda_id ?? row.roomId),
+    roomNumber: row.oda_numarasi ?? row.roomNumber,
+    roomTypeId: Number(row.oda_tipi_id ?? row.roomTypeId),
+    roomTypeName: row.tip_adi ?? row.roomTypeName,
+    guestId: Number(row.misafir_id ?? row.guestId),
+    firstName: row.ad ?? row.firstName,
+    lastName: row.soyad ?? row.lastName,
+    checkIn: formatDateOnly(row.giris_tarihi ?? row.checkIn),
+    checkOut: formatDateOnly(row.cikis_tarihi ?? row.checkOut),
+    totalPrice: Number(row.toplam_tutar ?? row.totalPrice ?? 0),
+    startedAt: formatDateTime(row.baslangic_zamani ?? row.startedAt),
+    expiresAt: formatDateTime(row.bitis_zamani ?? row.expiresAt),
+    lastSeenAt: formatDateTime(row.son_gorulme_zamani ?? row.lastSeenAt),
+    remainingExclusiveSeconds: Number(row.kalan_tekil_saniye ?? row.remainingExclusiveSeconds ?? 0),
+    activeViewers: Number(row.odadaki_aktif_bakan_sayisi ?? row.activeViewers ?? 1),
+    allowedViewers: Number(row.izin_verilen_bakan_kotasi ?? row.allowedViewers ?? 1),
+    lockStatus: row.kilit_durumu ?? row.lockStatus ?? 'Secildi_OdemeBekliyor',
+  };
+}
+
+export function createReportModel(pool, { onlineBookingEnabled = false } = {}) {
+  return {
+    async findTodayArrivals() {
+      const [rows] = await pool.execute(
+        `SELECT r.rezervasyon_id AS reservationId, r.rezervasyon_kodu AS reservationCode,
+           r.misafir_id AS guestId, CONCAT_WS(' ', m.ad, m.soyad) AS guestFullName,
+           r.oda_id AS roomId, o.oda_numarasi AS roomNumber,
+           DATE_FORMAT(r.giris_tarihi, '%Y-%m-%d') AS plannedArrivalDate,
+           DATE_FORMAT(k.fiili_giris_zamani, '%Y-%m-%d %H:%i:%s') AS actualArrivalTime,
+           r.durum AS status, k.konaklama_id AS stayId
+         FROM Rezervasyon AS r
+         INNER JOIN Misafir AS m ON m.misafir_id = r.misafir_id
+         LEFT JOIN Oda AS o ON o.oda_id = r.oda_id
+         LEFT JOIN Konaklama AS k ON k.konaklama_id = (
+           SELECT MAX(latest.konaklama_id) FROM Konaklama AS latest
+           WHERE latest.rezervasyon_id = r.rezervasyon_id
+         )
+         WHERE r.giris_tarihi = CURRENT_DATE
+            OR (k.fiili_giris_zamani >= CURRENT_DATE
+                AND k.fiili_giris_zamani < CURRENT_DATE + INTERVAL 1 DAY)
+         UNION ALL
+         SELECT NULL, NULL, k.misafir_id, CONCAT_WS(' ', m.ad, m.soyad),
+           k.oda_id, o.oda_numarasi, NULL,
+           DATE_FORMAT(k.fiili_giris_zamani, '%Y-%m-%d %H:%i:%s'),
+           k.durum, k.konaklama_id
+         FROM Konaklama AS k
+         INNER JOIN Misafir AS m ON m.misafir_id = k.misafir_id
+         INNER JOIN Oda AS o ON o.oda_id = k.oda_id
+         WHERE k.rezervasyon_id IS NULL
+           AND k.fiili_giris_zamani >= CURRENT_DATE
+           AND k.fiili_giris_zamani < CURRENT_DATE + INTERVAL 1 DAY
+         ORDER BY roomNumber ASC, reservationId ASC, stayId ASC`,
+      );
+      return rows.map((row) => ({
+        reservationId: toNullableNumber(row.reservationId),
+        reservationCode: row.reservationCode ?? null,
+        guestId: Number(row.guestId),
+        guestFullName: row.guestFullName,
+        roomId: toNullableNumber(row.roomId),
+        roomNumber: row.roomNumber ?? null,
+        plannedArrivalDate: formatDateOnly(row.plannedArrivalDate),
+        actualArrivalTime: row.actualArrivalTime ?? null,
+        status: row.status,
+        stayId: toNullableNumber(row.stayId),
+      }));
+    },
+
     async findDailyMovements() {
       const [rows] = await pool.execute(
         `SELECT
@@ -224,6 +296,42 @@ export function createReportModel(pool) {
       );
 
       return rows.map(mapAuditLog);
+    },
+
+    /**
+     * Amaç: Kesin bitiş süresi dolmamış oda seçimlerini çalışan paneline getirir.
+     * Tablolar: RezervasyonTutma, Oda, OdaTipi, Misafir (salt okuma).
+     * SQL Kuralları: UTC bitişini ve yarı-açık tarih örtüşmesini kullanır.
+     */
+    async findActiveHolds() {
+      if (!onlineBookingEnabled) {
+        return [];
+      }
+      const [rows] = await pool.execute(
+        `SELECT
+           h.tutma_id, h.oda_id, o.oda_numarasi, o.oda_tipi_id, ot.tip_adi,
+           h.misafir_id, m.ad, m.soyad, h.giris_tarihi, h.cikis_tarihi, h.toplam_tutar,
+           DATE_FORMAT(h.bitis_zamani - INTERVAL 5 MINUTE, '%Y-%m-%dT%H:%i:%s.%fZ') AS baslangic_zamani,
+           DATE_FORMAT(h.bitis_zamani, '%Y-%m-%dT%H:%i:%s.%fZ') AS bitis_zamani,
+           NULL AS son_gorulme_zamani,
+           GREATEST(0, TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(6), h.bitis_zamani)) AS kalan_tekil_saniye,
+           (SELECT COUNT(*) FROM RezervasyonTutma AS other
+            WHERE other.oda_id = h.oda_id AND other.rezervasyon_id IS NULL
+              AND other.birakilma_zamani IS NULL AND other.bitis_zamani > UTC_TIMESTAMP(6)
+              AND other.giris_tarihi < h.cikis_tarihi
+              AND other.cikis_tarihi > h.giris_tarihi) AS odadaki_aktif_bakan_sayisi,
+           1 AS izin_verilen_bakan_kotasi,
+           'Secildi_OdemeBekliyor' AS kilit_durumu
+         FROM RezervasyonTutma AS h
+         INNER JOIN Oda AS o ON o.oda_id = h.oda_id
+         INNER JOIN OdaTipi AS ot ON ot.oda_tipi_id = o.oda_tipi_id
+         INNER JOIN Misafir AS m ON m.misafir_id = h.misafir_id
+         WHERE h.rezervasyon_id IS NULL AND h.birakilma_zamani IS NULL
+           AND h.bitis_zamani > UTC_TIMESTAMP(6)
+         ORDER BY h.bitis_zamani ASC, o.oda_numarasi ASC`,
+      );
+
+      return rows.map(mapActiveHold);
     },
   };
 }

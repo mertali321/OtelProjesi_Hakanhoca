@@ -23,19 +23,34 @@ function mapDatabaseError(error) {
 }
 
 export function createRoomService(roomModel) {
+  async function ensureCanMarkVacant(id, status) {
+    if (status === 'Bos' && await roomModel.hasActiveStay(id)) {
+      throw createAppError('CONFLICT', 'Aktif konaklaması devam eden oda Boş durumuna alınamaz.', 409);
+    }
+  }
+
+  async function loadRoom(id, notFoundMessage = 'Oda bulunamadı.') {
+    const room = await roomModel.findById(id);
+    if (!room) {
+      throw createAppError('RESOURCE_NOT_FOUND', notFoundMessage, 404);
+    }
+    return { room };
+  }
+
+  function assertRoomFound(found) {
+    if (!found) {
+      throw createAppError('RESOURCE_NOT_FOUND', 'Oda bulunamadı.', 404);
+    }
+  }
+
   return {
     async listRooms(filters = {}) {
       const items = await roomModel.findAll(filters);
       return { items };
     },
 
-    async getRoomById(id) {
-      const room = await roomModel.findById(id);
-      if (!room) {
-        throw createAppError('RESOURCE_NOT_FOUND', 'Oda bulunamadı.', 404);
-      }
-
-      return { room };
+    getRoomById(id) {
+      return loadRoom(id);
     },
 
     async createRoom(data) {
@@ -46,15 +61,12 @@ export function createRoomService(roomModel) {
         mapDatabaseError(error);
       }
 
-      const room = await roomModel.findById(insertedId);
-      if (!room) {
-        throw createAppError('RESOURCE_NOT_FOUND', 'Oluşturulan oda bulunamadı.', 404);
-      }
-
-      return { room };
+      return loadRoom(insertedId, 'Oluşturulan oda bulunamadı.');
     },
 
     async updateRoom(id, fields) {
+      await ensureCanMarkVacant(id, fields.status);
+
       let updated;
       try {
         updated = await roomModel.update(id, fields);
@@ -62,30 +74,16 @@ export function createRoomService(roomModel) {
         mapDatabaseError(error);
       }
 
-      if (!updated) {
-        throw createAppError('RESOURCE_NOT_FOUND', 'Oda bulunamadı.', 404);
-      }
-
-      const room = await roomModel.findById(id);
-      if (!room) {
-        throw createAppError('RESOURCE_NOT_FOUND', 'Oda bulunamadı.', 404);
-      }
-
-      return { room };
+      assertRoomFound(updated);
+      return loadRoom(id);
     },
 
     async updateRoomStatus(id, status) {
+      await ensureCanMarkVacant(id, status);
+
       const updated = await roomModel.updateStatus(id, status);
-      if (!updated) {
-        throw createAppError('RESOURCE_NOT_FOUND', 'Oda bulunamadı.', 404);
-      }
-
-      const room = await roomModel.findById(id);
-      if (!room) {
-        throw createAppError('RESOURCE_NOT_FOUND', 'Oda bulunamadı.', 404);
-      }
-
-      return { room };
+      assertRoomFound(updated);
+      return loadRoom(id);
     },
 
     async deleteRoom(id) {
@@ -96,9 +94,7 @@ export function createRoomService(roomModel) {
         mapDatabaseError(error);
       }
 
-      if (!deleted) {
-        throw createAppError('RESOURCE_NOT_FOUND', 'Oda bulunamadı.', 404);
-      }
+      assertRoomFound(deleted);
     },
   };
 }

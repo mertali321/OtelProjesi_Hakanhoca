@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Zeytin &amp; Taş Butik Otel — Oda, Fiyat ve Ekstra Paneli</title>
+  <link rel="stylesheet" href="/panel/styles.css">
+  <link rel="stylesheet" href="/panel/rooms/rooms-panel.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">İçeriğe geç</a>
+
+  <!-- Oturum Gerekli Ekranı -->
+  <section id="auth-required-view" class="login-shell" aria-labelledby="auth-required-heading" hidden>
+    <div class="login-card">
+      <div class="brand-mark" aria-hidden="true">ZT</div>
+      <h1 id="auth-required-heading">Oturum Gerekli</h1>
+      <p id="auth-required-message" class="muted">
+        Oda, fiyat ve ekstra yönetim paneline erişmek için önce Yönetim Paneli üzerinden personel oturumu açın.
+      </p>
+      <a href="/panel/" class="btn btn-primary btn-block">Yönetim Paneli Girişine Git</a>
+      <p class="login-return"><a href="/booking/">← Müşteri Rezervasyon Sitesine Dön</a></p>
+    </div>
+  </section>
+
+  <!-- Oda Paneli -->
+  <div id="rooms-app-shell" class="app-shell" hidden>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="topbar-brand">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <div>
+            <strong class="brand-title">Zeytin &amp; Taş Butik Otel</strong>
+            <span class="brand-subtitle">Oda, Fiyat &amp; Ekstra Paneli</span>
+          </div>
+        </div>
+
+        <nav class="rooms-topbar-links" aria-label="Üst bağlantılar">
+          <a href="/panel/" class="btn btn-secondary btn-sm">← Ana Yönetim Paneli</a>
+          <a href="/booking/" class="btn btn-secondary btn-sm">Müşteri Sitesi</a>
+        </nav>
+
+        <div class="session-bar">
+          <span id="session-badge" class="badge badge-info"></span>
+          <button type="button" id="btn-refresh-all" class="btn btn-secondary btn-sm">Yenile</button>
+          <button type="button" id="logout-btn" class="btn btn-secondary btn-sm">Çıkış yap</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main-content" class="container" tabindex="-1">
+      <div id="global-status" class="alert" role="status" aria-live="polite" hidden></div>
+
+      <div class="page-header">
+        <div>
+          <h1>Oda Panosu, Fiyatlar ve Ekstralar</h1>
+          <p class="muted" id="panel-role-hint">Kat bazlı oda durumları, sezon fiyatları ve oda tipine dahil ücretsiz ekstralar.</p>
+        </div>
+        <nav class="rooms-section-nav" aria-label="Bölüm kısayolları">
+          <a href="#section-rack" class="btn btn-secondary btn-sm">Oda Panosu</a>
+          <a href="#section-pricing" class="btn btn-secondary btn-sm">Türler &amp; Sezon Fiyatları</a>
+          <a href="#section-extras" class="btn btn-secondary btn-sm">Ekstralar Kataloğu</a>
+        </nav>
+      </div>
+
+      <!-- KPI Şeridi -->
+      <div class="kpi-strip" role="region" aria-label="Oda ve fiyat özet sayıları" tabindex="0">
+        <div class="kpi-card">
+          <span class="kpi-label">Toplam Oda</span>
+          <strong class="kpi-value num" id="kpi-total-rooms">—</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Boş</span>
+          <strong class="kpi-value num" id="kpi-empty-rooms">—</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Dolu</span>
+          <strong class="kpi-value num" id="kpi-occupied-rooms">—</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Temizlikte</span>
+          <strong class="kpi-value num" id="kpi-cleaning-rooms">—</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Bakım / Arızalı</span>
+          <strong class="kpi-value num" id="kpi-maintenance-rooms">—</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Aktif Sezon Fiyatı</span>
+          <strong class="kpi-value num" id="kpi-active-seasons">—</strong>
+        </div>
+      </div>
+
+      <!-- BÖLÜM 1: KAT BAZLI GÖRSEL ODA PANOSU (ROOM RACK) -->
+      <section id="section-rack" class="panel-section" aria-labelledby="rack-heading">
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2 id="rack-heading">Kat Bazlı Oda Panosu (Room Rack)</h2>
+              <p class="muted">Odaların anlık durumunu, bugünkü geçerli gecelik fiyatını ve oda tipine dahil ücretsiz ekstraları inceleyin.</p>
+            </div>
+            <div class="inline-filters">
+              <label for="filter-floor" class="sr-only">Kat filtresi</label>
+              <select id="filter-floor">
+                <option value="">Tüm katlar</option>
+              </select>
+              <label for="filter-status" class="sr-only">Durum filtresi</label>
+              <select id="filter-status">
+                <option value="">Tüm durumlar</option>
+                <option value="Bos">Boş</option>
+                <option value="Dolu">Dolu</option>
+                <option value="Temizlikte">Temizlikte</option>
+                <option value="Tadilatta">Tadilatta</option>
+                <option value="Arizali">Arızalı</option>
+              </select>
+              <label for="filter-room-type" class="sr-only">Oda türü filtresi</label>
+              <select id="filter-room-type">
+                <option value="">Tüm oda türleri</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="room-rack-container" class="rack-container" aria-live="polite">
+            <p class="table-state">Yükleniyor...</p>
+          </div>
+        </article>
+      </section>
+
+      <!-- BÖLÜM 2: ODA TÜRLERİ, FİYATLAR, SEZON FİYATLARI VE DAHİL EKSTRALAR -->
+      <section id="section-pricing" class="panel-section" aria-labelledby="pricing-heading">
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2 id="pricing-heading">Oda Türleri, Güncel Fiyatlar ve Dahil Ekstralar</h2>
+              <p class="muted">Oda türü bazlı varsayılan fiyatlar, bugün geçerli sezon fiyatları ve ücretsiz dahil ekstralar.</p>
+            </div>
+          </div>
+
+          <div class="table-scroll" role="region" aria-label="Oda türleri ve fiyatlar" tabindex="0">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Oda Türü</th>
+                  <th scope="col">Kapasite / Yatak / m²</th>
+                  <th scope="col">Varsayılan Fiyat</th>
+                  <th scope="col">Bugün Geçerli Sezon Fiyatı</th>
+                  <th scope="col">Dahil Ücretsiz Ekstralar</th>
+                  <th scope="col">İşlem</th>
+                </tr>
+              </thead>
+              <tbody id="room-types-body">
+                <tr><td colspan="6" class="table-state">Yükleniyor...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>Sezon Fiyatları</h2>
+              <p class="muted">Belirli tarih aralıklarında oda türü gecelik fiyatlarını tanımlayın.</p>
+            </div>
+            <div class="inline-filters">
+              <label for="season-filter-room-type" class="sr-only">Sezon oda türü filtresi</label>
+              <select id="season-filter-room-type">
+                <option value="">Tüm oda türleri</option>
+              </select>
+              <button type="button" id="btn-new-season-price" class="btn btn-primary btn-sm" hidden>Yeni Sezon Fiyatı Ekle</button>
+            </div>
+          </div>
+
+          <div class="table-scroll" role="region" aria-label="Sezon fiyatları listesi" tabindex="0">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Oda Türü</th>
+                  <th scope="col">Sezon Adı</th>
+                  <th scope="col">Tarih Aralığı</th>
+                  <th scope="col">Gecelik Fiyat</th>
+                  <th scope="col">Durum</th>
+                  <th scope="col">İşlem</th>
+                </tr>
+              </thead>
+              <tbody id="season-prices-body">
+                <tr><td colspan="6" class="table-state">Yükleniyor...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <!-- BÖLÜM 3: EKSTRALAR (EK HİZMETLER) KATALOĞU -->
+      <section id="section-extras" class="panel-section" aria-labelledby="extras-heading">
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2 id="extras-heading">Ekstralar Kataloğu (Ek Hizmetler)</h2>
+              <p class="muted">Konaklamaya eklenebilen veya oda türüne ücretsiz dahil edilebilen hizmetler.</p>
+            </div>
+          </div>
+
+          <div class="table-scroll" role="region" aria-label="Ekstralar kataloğu" tabindex="0">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Hizmet Adı</th>
+                  <th scope="col">Kategori</th>
+                  <th scope="col">Birim Fiyat</th>
+                  <th scope="col">KDV %</th>
+                  <th scope="col">Açıklama</th>
+                  <th scope="col">İşlem</th>
+                </tr>
+              </thead>
+              <tbody id="extra-services-body">
+                <tr><td colspan="6" class="table-state">Yükleniyor...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article id="manager-extra-form-card" class="card" hidden>
+          <div class="card-header">
+            <h2>Yeni Ekstra Ekle</h2>
+          </div>
+          <form id="create-extra-form" class="form-grid" novalidate>
+            <div class="field">
+              <label for="extra-name">Hizmet adı</label>
+              <input id="extra-name" name="name" type="text" required maxlength="100" placeholder="Örn. Açık Büfe Kahvaltı">
+            </div>
+            <div class="field">
+              <label for="extra-category">Kategori</label>
+              <input id="extra-category" name="category" type="text" required maxlength="50" placeholder="Örn. Yiyecek, Spa, Transfer">
+            </div>
+            <div class="field">
+              <label for="extra-unit-price">Birim fiyat (TRY)</label>
+              <input id="extra-unit-price" name="unitPrice" type="number" step="0.01" min="0" required placeholder="450.00">
+            </div>
+            <div class="field">
+              <label for="extra-vat-rate">KDV oranı (%)</label>
+              <input id="extra-vat-rate" name="vatRate" type="number" step="1" min="0" max="100" required value="20">
+            </div>
+            <div class="field field-full">
+              <label for="extra-description">Açıklama (isteğe bağlı)</label>
+              <input id="extra-description" name="description" type="text" maxlength="255" placeholder="Kısa hizmet açıklaması">
+            </div>
+            <div class="field-full">
+              <button type="submit" id="create-extra-submit" class="btn btn-primary">Ekstra ekle</button>
+            </div>
+          </form>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <!-- Ortak İşlem Modalı -->
+  <dialog id="action-dialog" class="modal" aria-labelledby="dialog-title">
+    <div class="modal-header">
+      <h2 id="dialog-title">İşlem</h2>
+      <button type="button" class="btn btn-secondary btn-sm" id="dialog-close-btn" aria-label="Pencereyi kapat">Kapat</button>
+    </div>
+    <div id="dialog-feedback" class="alert" role="alert" hidden></div>
+    <form id="dialog-form" class="form-stack" novalidate>
+      <div id="dialog-fields" class="form-stack"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" id="dialog-cancel-btn">Vazgeç</button>
+        <button type="submit" class="btn btn-primary" id="dialog-submit-btn">Onayla</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="/panel/rooms/rooms-panel.js"></script>
+</body>
+</html>
