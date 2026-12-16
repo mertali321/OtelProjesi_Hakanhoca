@@ -119,7 +119,7 @@ function details(rows) {
 
 function renderButtons() {
   byId('hold-button').disabled = !state.selectedRoom || !!state.hold || state.busy.has('hold');
-  byId('submit-request-button').disabled = !state.hold || Date.parse(state.hold.expiresAt) <= Date.now() || state.busy.has('hold');
+  byId('submit-request-button').disabled = !state.hold || state.busy.has('hold');
   byId('abandon-button').disabled = !state.hold || state.busy.has('hold');
   byId('login-button').disabled = state.busy.has('auth');
   byId('register-button').disabled = state.busy.has('auth');
@@ -519,7 +519,7 @@ async function loadShowcaseAndServices() {
 }
 
 // ============================================================================
-// Rezervasyon talebi, mutlak süre ve bağlantı kontrolü
+// Ödeme, Kademeli Kilit & Heartbeat
 // ============================================================================
 function checkedHold(hold) {
   if (!hold) return null;
@@ -527,10 +527,9 @@ function checkedHold(hold) {
     typeof hold.id !== 'string' ||
     !/^[a-f0-9]{32}$/.test(hold.id) ||
     !Number.isFinite(Number(hold.totalPrice)) ||
-    Number(hold.totalPrice) < 0 ||
-    !Number.isFinite(Date.parse(hold.expiresAt))
+    Number(hold.totalPrice) < 0
   ) {
-    throw new Error('Rezervasyon seçimi okunamadı. Güncel durum için tekrar giriş yapın.');
+    throw new Error('Ödeme oturumu bilgisi okunamadı. Güncel durum için tekrar giriş yapın.');
   }
   return hold;
 }
@@ -538,6 +537,9 @@ function checkedHold(hold) {
 function renderHold() {
   byId('hold-section').hidden = !state.hold;
   byId('hold-details').replaceChildren();
+  const viewerNotice = byId('viewer-notice');
+  const statusBadge = byId('hold-status-badge');
+
   if (state.hold) {
     const hold = state.hold;
     const rows = [
@@ -558,26 +560,20 @@ function renderHold() {
     }
     rows.push(['Toplam', money.format(Number(hold.totalPrice))]);
     byId('hold-details').append(details(rows));
+
+    const viewers = Number(hold.activeViewers || 1);
+    if (viewers > 1) {
+      viewerNotice.textContent = `Bu oda seçeneğine şu anda ${viewers} misafir bakıyor — talebi ilk onaylayan misafire ayrılır.`;
+      viewerNotice.hidden = false;
+      statusBadge.textContent = 'Ortak Havuz — Ödeme Bekleniyor';
+    } else {
+      viewerNotice.hidden = true;
+      statusBadge.textContent = 'Ödeme Bekleniyor';
+    }
+  } else {
+    viewerNotice.hidden = true;
   }
   renderButtons();
-  updateHoldCountdown();
-}
-
-function updateHoldCountdown() {
-  if (!state.hold) return;
-  // Sayaç her seferinde sunucunun sabit bitiş zamanından hesaplanır. Sekme bekleyince uzamaz.
-  const seconds = Math.max(0, Math.ceil((Date.parse(state.hold.expiresAt) - Date.now()) / 1000));
-  const countdown = byId('hold-countdown');
-  countdown.textContent = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
-  countdown.classList.toggle('expiring', seconds <= 60);
-  if (seconds > 0) return;
-
-  state.hold = null;
-  state.selectedRoom = null;
-  renderHold();
-  renderSelection();
-  notify('Seçiminiz için ayrılan 5 dakika doldu. Uygun odaları yeniden arayabilirsiniz.', 'warning');
-  if (state.search) performSearch(state.search).catch(reportError);
 }
 
 async function refreshHold() {
@@ -589,7 +585,7 @@ async function refreshHold() {
 async function sendHeartbeat() {
   const hold = state.hold;
   const session = state.session;
-  if (!hold || !state.token || state.busy.has('hold') || Date.parse(hold.expiresAt) <= Date.now()) return;
+  if (!hold || !state.token || state.busy.has('hold')) return;
   try {
     const data = await request(`/booking/holds/${encodeURIComponent(hold.id)}/heartbeat`, {
       method: 'POST', clearSessionOnUnauthorized: false,
@@ -613,9 +609,7 @@ async function sendHeartbeat() {
       renderHold();
       renderSelection();
       notify(
-        error.status === 410
-          ? 'Seçiminizin süresi doldu. Lütfen uygun oda türlerinden yeniden seçim yapın.'
-          : 'Seçtiğiniz oda artık uygun değil. Lütfen oda türlerinden yeniden seçim yapın.',
+        'Seçtiğiniz oda başka bir misafir tarafından rezerve edildi veya oturum sona erdi. Lütfen uygun oda türlerinden yeniden seçim yapın.',
         'warning',
       );
       if (state.search) {
@@ -792,7 +786,6 @@ byId('hold-button').addEventListener('click', () => {
 // Talep gönderme ve seçimi bırakma
 // ============================================================================
 byId('submit-request-button').addEventListener('click', () => {
-  updateHoldCountdown();
   if (!state.hold) return;
   const holdId = state.hold.id;
   action('hold', byId('submit-request-button'), async () => {
@@ -887,13 +880,9 @@ byId('check-in').addEventListener('change', () => {
 
 renderAccount();
 renderSelection();
-setInterval(updateHoldCountdown, 1000);
 setInterval(sendHeartbeat, 20000);
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) {
-    updateHoldCountdown();
-    if (state.hold) sendHeartbeat();
-  }
+  if (!document.hidden && state.hold) sendHeartbeat();
 });
 window.addEventListener('pagehide', () => {
   releaseHoldOnLeave();

@@ -130,19 +130,18 @@
           <h2 id="selection-heading">Seçiminiz</h2>
           <div id="selection" aria-live="polite"><p class="muted">Devam etmek için müsait bir oda seçin.</p></div>
           <p id="estimate" class="total" aria-live="polite" hidden></p>
-          <p id="estimate-note" class="muted" hidden>Ücretsiz paket hizmetleri dahil kesin tutar talep özetinde hesaplanır.</p>
-          <button id="hold-button" class="primary full-width" type="button" disabled>Talep Özetine Geç</button>
+          <p id="estimate-note" class="muted" hidden>Ücretsiz paket hizmetleri dahil kesin tutar ödeme ve talep özetinde hesaplanır.</p>
+          <button id="hold-button" class="primary full-width" type="button" disabled>Ödeme ve Onay Adımına Geç</button>
         </section>
 
         <section id="hold-section" class="surface hold" aria-labelledby="hold-heading" hidden>
           <div class="hold-header">
-            <h2 id="hold-heading" tabindex="-1">Rezervasyon talebi</h2>
-            <span id="hold-status-badge" class="status-badge status-info">Seçiminiz ayrıldı</span>
+            <h2 id="hold-heading" tabindex="-1">Ödeme ve Rezervasyon Onayı</h2>
+            <span id="hold-status-badge" class="status-badge status-warning">Ödeme Bekleniyor</span>
           </div>
-          <p class="muted">Seçiminiz için kalan süre</p>
-          <p id="hold-countdown" class="countdown" role="timer" aria-label="Seçiminiz için kalan süre">05:00</p>
+          <p id="viewer-notice" class="notice info" role="status" aria-live="polite" hidden></p>
           <div id="hold-details"></div>
-          <p class="muted">Talebinizi gönderdikten sonra personel onayını Rezervasyonlarım bölümünden takip edebilirsiniz.</p>
+          <p class="muted">Talebinizi gönderdikten sonra resepsiyon onayını Rezervasyonlarım bölümünden takip edebilirsiniz.</p>
           <button id="submit-request-button" class="primary full-width" type="button">Rezervasyon Talebini Gönder</button>
           <button id="abandon-button" class="secondary full-width" type="button">Seçimi Değiştir / Vazgeç</button>
         </section>

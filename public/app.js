@@ -515,27 +515,28 @@ function renderTodayArrivals(items) {
 }
 
 async function loadOverviewActiveHolds() {
-  setTableState(els.overviewActiveHoldsBody, 6, 'Yükleniyor...');
+  setTableState(els.overviewActiveHoldsBody, 7, 'Yükleniyor...');
   try {
     const data = await apiRequest('/reports/active-holds');
     const items = data.items || [];
     els.badgeActiveHoldsCount.textContent = String(items.length);
-    renderTable(els.overviewActiveHoldsBody, 6, items, 'Şu anda ayrılan oda bulunmuyor.', (hold) => {
+    renderTable(els.overviewActiveHoldsBody, 7, items, 'Şu anda ödeme adımında bekleyen seçilmiş oda bulunmuyor.', (hold) => {
       const mins = Math.max(1, Math.ceil(Number(hold.remainingExclusiveSeconds || 0) / 60));
-      const lockBadge = Number(hold.activeViewers) > 1
-        ? el('span', 'badge badge-error', 'Çakışan ayırmalar')
-        : el('span', 'badge badge-warning', `En fazla ${mins} dk kaldı`);
+      const lockBadge = hold.lockStatus === 'Kademeli_OrtakHavuz'
+        ? el('span', 'badge badge-info', 'Kademeli Ortak Havuz (Ödeme Bekliyor)')
+        : el('span', 'badge badge-warning', `Seçildi — Ödeme Bekliyor (${mins} dk koruma)`);
+      const quotaText = `${Number(hold.activeViewers || 1)} bakan / en fazla ${Number(hold.allowedViewers || 1)} kişi`;
       return row(
         numCell(hold.roomNumber || '—'), cell(hold.roomTypeName || '—'),
         cell(`${hold.firstName} ${hold.lastName}`),
         numCell(`${formatDate(hold.checkIn)} – ${formatDate(hold.checkOut)}`),
-        numCell(formatCurrency(hold.totalPrice)), cell(lockBadge),
+        numCell(formatCurrency(hold.totalPrice)), cell(lockBadge), numCell(quotaText),
       );
     });
   } catch (error) {
     if (error?.stale) return;
     els.badgeActiveHoldsCount.textContent = '—';
-    setTableState(els.overviewActiveHoldsBody, 6, 'Aktif oda seçimleri yüklenemedi. Yenile ile tekrar deneyebilirsiniz.');
+    setTableState(els.overviewActiveHoldsBody, 7, 'Ödeme bekleyen odalar yüklenemedi. Yenile ile tekrar deneyebilirsiniz.');
   }
 }
 

@@ -84,36 +84,18 @@ export function createStayService(stayModel) {
     },
 
     async addStayService(stayId, { serviceId, quantity, userId = null }) {
-      const stay = await stayModel.findStayById(stayId);
-      if (!stay) {
-        throw createAppError('RESOURCE_NOT_FOUND', 'Konaklama bulunamadı.', 404);
-      }
-
-      if (stay.status !== 'DevamEdiyor') {
-        throw createAppError(
-          'CONFLICT',
-          'Yalnızca devam eden konaklamalara ek hizmet eklenebilir.',
-          409,
-        );
-      }
-
-      const extraService = await stayModel.findExtraServiceById(serviceId);
-      if (!extraService) {
-        throw createAppError('RESOURCE_NOT_FOUND', 'Ek hizmet bulunamadı.', 404);
-      }
-
       let insertedId;
       try {
         insertedId = await stayModel.addStayService({
           stayId,
           serviceId,
           quantity,
-          unitPrice: extraService.unitPrice,
           userId,
         });
       } catch (error) {
         mapStayDatabaseError(error, {
           notFoundMessage: 'Konaklama veya ek hizmet bulunamadı.',
+          triggerFallback: 'Kapanmış konaklamaya ek hizmet eklenemez.',
         });
       }
 
@@ -151,33 +133,9 @@ export function createStayService(stayModel) {
     },
 
     async createPayment(payload) {
-      let reservationId = payload.reservationId;
-
-      if (payload.stayId !== null) {
-        const stay = await stayModel.findStayById(payload.stayId);
-        if (!stay) {
-          throw createAppError('RESOURCE_NOT_FOUND', 'Konaklama bulunamadı.', 404);
-        }
-
-        if (reservationId !== null && stay.reservationId !== reservationId) {
-          throw createAppError(
-            'CONFLICT',
-            'Gönderilen rezervasyon kimliği bu konaklamayla eşleşmiyor.',
-            409,
-          );
-        }
-
-        if (reservationId === null && stay.reservationId !== null) {
-          reservationId = stay.reservationId;
-        }
-      }
-
       let insertedId;
       try {
-        insertedId = await stayModel.createPayment({
-          ...payload,
-          reservationId,
-        });
+        insertedId = await stayModel.createPayment(payload);
       } catch (error) {
         mapStayDatabaseError(error, {
           notFoundMessage: 'Belirtilen rezervasyon veya konaklama bulunamadı.',

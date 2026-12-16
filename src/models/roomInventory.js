@@ -65,22 +65,26 @@ export async function lockRoom(connection, roomId) {
 }
 
 /**
- * Amaç: Bir fiziksel oda ve yarı-açık tarih aralığı için süresi dolmamış tutma sayısını ve tek tutma sınırını hesaplar.
+ * Amaç: Bir fiziksel oda ve yarı-açık tarih aralığı için aktif ödenmemiş tutma (hold) sayısı ile kademeli kota sınırını hesaplar.
  * Tablolar: RezervasyonTutma (okuma).
- * SQL Kuralları: Mutlak bitiş zamanını ve yarı-açık tarih aralığını denetler. Bir oda için `allowedViewers` her zaman 1 olur.
+ * SQL Kuralları: 0–5 dakika arası 1 kişi; ödenmeden sitede beklenirse (45 sn heartbeat) en eski aktif tutmaya göre her 5 dakikada kota +1 artar (`1 -> 2 -> 3 -> 4 ...`).
  */
 export async function getRoomHoldQuota(connection, {
   roomId, checkIn, checkOut, excludeHoldId = null,
 }) {
   const [[row]] = await connection.execute(
     `SELECT COUNT(*) AS activeViewers,
-            1 AS allowedViewers
+            IF(
+              COUNT(*) = 0,
+              1,
+              1 + FLOOR(GREATEST(0, TIMESTAMPDIFF(SECOND, MIN(h.baslangic_zamani), UTC_TIMESTAMP(6))) / 300)
+            ) AS allowedViewers
      FROM RezervasyonTutma AS h
      WHERE h.oda_id = ?
        AND NOT (h.tutma_id <=> ?)
        AND h.rezervasyon_id IS NULL
        AND h.birakilma_zamani IS NULL
-       AND h.bitis_zamani > UTC_TIMESTAMP(6)
+       AND (h.bitis_zamani > UTC_TIMESTAMP(6) OR h.son_gorulme_zamani > UTC_TIMESTAMP(6) - INTERVAL 45 SECOND)
        AND h.giris_tarihi < ? AND h.cikis_tarihi > ?`,
     [roomId, excludeHoldId, checkOut, checkIn],
   );
@@ -93,10 +97,10 @@ export async function getRoomHoldQuota(connection, {
 /**
  * Amaç: Kilitlenmiş bir odanın verilen tarih aralığı ve kişi sayısı için rezerve edilebilir durumda olduğunu doğrular.
  * Tablolar: Rezervasyon (okuma), RezervasyonTutma (okuma), Konaklama (okuma).
- * SQL Kuralları: Oda durumu/kapasitesi kontrolünden sonra yarı-açık tarih aralığı (`giris < cikis`) ile aktif rezervasyon, çevrimiçi özellik açıkken aktif tutma ve aktif konaklama çakışmalarını denetler.
+ * SQL Kuralları: Oda durumu/kapasitesi kontrolünden sonra yarı-açık tarih aralığı (`giris < cikis`) ile aktif rezervasyon, `includeHolds && !allowCompetingHolds` iken aktif tutma ve aktif konaklama çakışmalarını denetler.
  */
 export async function assertRoomBookable(connection, {
-  roomId, checkIn, checkOut, adults, children, excludeHoldId = null, excludeReservationId = null, includeHolds = true,
+  roomId, checkIn, checkOut, adults, children, excludeHoldId = null, excludeReservationId = null, includeHolds = true, allowCompetingHolds = false,
 }, lockedRoom) {
   if (!lockedRoom) {
     throw createAppError('RESOURCE_NOT_FOUND', 'Oda bulunamadı.', 404);
@@ -109,16 +113,17 @@ export async function assertRoomBookable(connection, {
   }
 
   // Hotel date ranges are half-open. A departure and the next arrival may share a day.
-  const holdClause = !includeHolds
+  const checkHolds = includeHolds && !allowCompetingHolds;
+  const holdClause = !checkHolds
     ? ''
     : ` OR EXISTS (
          SELECT 1 FROM RezervasyonTutma AS h
          WHERE h.oda_id = ? AND NOT (h.tutma_id <=> ?)
            AND h.rezervasyon_id IS NULL AND h.birakilma_zamani IS NULL
-           AND h.bitis_zamani > UTC_TIMESTAMP(6)
+           AND (h.bitis_zamani > UTC_TIMESTAMP(6) OR h.son_gorulme_zamani > UTC_TIMESTAMP(6) - INTERVAL 45 SECOND)
            AND h.giris_tarihi < ? AND h.cikis_tarihi > ?
        )`;
-  const params = !includeHolds
+  const params = !checkHolds
     ? [roomId, excludeReservationId, checkOut, checkIn, roomId, checkOut, checkIn]
     : [roomId, excludeReservationId, checkOut, checkIn, roomId, excludeHoldId, checkOut, checkIn, roomId, checkOut, checkIn];
 

@@ -55,9 +55,17 @@ const FIELD_VALIDATORS = {
     }),
 };
 
-function validateCreateBody(body) {
+function assertRequestBody(body) {
   assertPlainObject(body);
   assertAllowedKeys(body, ALLOWED_FIELDS);
+}
+
+function parseExtraServiceId(request) {
+  return parsePositiveInt(request.params.id, 'Ek hizmet kimliği');
+}
+
+function validateCreateBody(body) {
+  assertRequestBody(body);
 
   return {
     name: FIELD_VALIDATORS.name(body.name),
@@ -75,8 +83,7 @@ function validateCreateBody(body) {
 }
 
 function validateUpdateBody(body) {
-  assertPlainObject(body);
-  assertAllowedKeys(body, ALLOWED_FIELDS);
+  assertRequestBody(body);
 
   const keys = Object.keys(body);
   if (keys.length === 0) {
@@ -105,14 +112,14 @@ export function createExtraServiceController(extraServiceService) {
     },
 
     async update(request, response) {
-      const id = parsePositiveInt(request.params.id, 'Ek hizmet kimliği');
+      const id = parseExtraServiceId(request);
       const fields = validateUpdateBody(request.body);
       const service = await extraServiceService.updateExtraService(id, fields);
       response.status(200).json({ service });
     },
 
     async remove(request, response) {
-      const id = parsePositiveInt(request.params.id, 'Ek hizmet kimliği');
+      const id = parseExtraServiceId(request);
       await extraServiceService.deleteExtraService(id);
       response.status(204).end();
     },

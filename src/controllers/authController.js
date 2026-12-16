@@ -1,14 +1,15 @@
+import { createAppError } from '../utils/errors.js';
+import { isPlainObject } from '../utils/validators.js';
+
 function validateCredentials(body) {
-  const keys = body && typeof body === 'object' && !Array.isArray(body) ? Object.keys(body) : [];
+  const keys = isPlainObject(body) ? Object.keys(body) : [];
   const valid = keys.length === 2 && keys.includes('username') && keys.includes('password')
     && typeof body.username === 'string' && body.username.trim().length > 0
     && body.username.length <= 50 && typeof body.password === 'string'
     && body.password.length > 0 && body.password.length <= 1024;
 
   if (!valid) {
-    const error = new Error('Invalid login input');
-    error.code = 'INVALID_INPUT';
-    throw error;
+    throw createAppError('INVALID_INPUT', 'Geçerli username ve password alanlarını gönderin.', 400);
   }
 
   return { username: body.username.trim(), password: body.password };

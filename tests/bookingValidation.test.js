@@ -125,7 +125,7 @@ test('model submits an unpaid pending request and returns the current status on 
       }
       if (sql.includes('UPDATE RezervasyonTutma SET rezervasyon_id')) {
         assert.match(sql, /bitis_zamani > UTC_TIMESTAMP\(6\)/);
-        assert.doesNotMatch(sql, /son_gorulme_zamani/);
+        assert.match(sql, /son_gorulme_zamani > UTC_TIMESTAMP\(6\) - INTERVAL 45 SECOND/);
         if (!bindingAllowed) return [{ affectedRows: 0 }];
         hold.reservationId = 12;
         return [{ affectedRows: 1 }];
@@ -303,8 +303,8 @@ test('model heartbeat refreshes son_gorulme_zamani and rejects released holds wi
       }
       if (sql.includes('FOR UPDATE OF o')) return [[{ roomId: 3, roomTypeId: 2, roomTypeName: 'Deluxe', campaignBadge: 'Kahvaltı Ücretsiz', capacity: 2, status: 'Bos' }]];
       if (sql.startsWith('UPDATE RezervasyonTutma SET son_gorulme_zamani')) {
-        assert.match(sql, /bitis_zamani > UTC_TIMESTAMP\(6\)/);
-        assert.doesNotMatch(sql, /SET bitis_zamani|OR son_gorulme_zamani/);
+        assert.match(sql, /bitis_zamani > UTC_TIMESTAMP\(6\) OR son_gorulme_zamani > UTC_TIMESTAMP\(6\) - INTERVAL 45 SECOND/);
+        assert.doesNotMatch(sql, /SET bitis_zamani/);
         updates += 1;
         return [{ affectedRows: heartbeatAllowed ? 1 : 0 }];
       }
@@ -344,26 +344,34 @@ test('generic room lock works with the original schema without campaign columns'
   assert.equal((await lockRoom(connection, 1)).roomId, 1);
 });
 
-test('inventory holds have one fixed slot and absolute deadline with half-open overlap', async () => {
+test('inventory holds calculate progressive 5-minute quota with 45s heartbeat and half-open overlap', async () => {
   const connection = { async execute(sql, parameters) {
-    assert.match(sql, /h\.bitis_zamani > UTC_TIMESTAMP\(6\)/);
+    assert.match(sql, /h\.bitis_zamani > UTC_TIMESTAMP\(6\) OR h\.son_gorulme_zamani > UTC_TIMESTAMP\(6\) - INTERVAL 45 SECOND/);
+    assert.match(sql, /1 \+ FLOOR\(GREATEST\(0, TIMESTAMPDIFF\(SECOND, MIN\(h\.baslangic_zamani\), UTC_TIMESTAMP\(6\)\)\) \/ 300\)/);
     assert.match(sql, /h\.giris_tarihi < \? AND h\.cikis_tarihi > \?/);
-    assert.doesNotMatch(sql, /son_gorulme_zamani|TIMESTAMPDIFF|FLOOR/);
     assert.deepEqual(parameters, [3, null, checkOut, checkIn]);
-    return [[{ activeViewers: 1, allowedViewers: 1 }]];
+    return [[{ activeViewers: 2, allowedViewers: 3 }]];
   } };
-  assert.deepEqual(await getRoomHoldQuota(connection, { roomId: 3, checkIn, checkOut }), { activeViewers: 1, allowedViewers: 1 });
+  assert.deepEqual(await getRoomHoldQuota(connection, { roomId: 3, checkIn, checkOut }), { activeViewers: 2, allowedViewers: 3 });
 });
 
-test('room bookability cannot bypass another active hold through the old competing option', async () => {
-  const connection = { async execute(sql) {
+test('room bookability blocks active holds by default and allows competing holds only when explicitly requested', async () => {
+  const defaultConn = { async execute(sql) {
     assert.match(sql, /FROM RezervasyonTutma/);
-    assert.doesNotMatch(sql, /OR h\.son_gorulme_zamani/);
+    assert.match(sql, /OR h\.son_gorulme_zamani > UTC_TIMESTAMP\(6\) - INTERVAL 45 SECOND/);
     return [[{ conflicted: 1 }]];
   } };
-  await assert.rejects(assertRoomBookable(connection, {
-    roomId: 3, checkIn, checkOut, adults: 1, children: 0, allowCompetingHolds: true,
+  await assert.rejects(assertRoomBookable(defaultConn, {
+    roomId: 3, checkIn, checkOut, adults: 1, children: 0,
   }, { status: 'Bos', capacity: 2 }), { code: 'ROOM_UNAVAILABLE' });
+
+  const competingConn = { async execute(sql) {
+    assert.doesNotMatch(sql, /FROM RezervasyonTutma/);
+    return [[{ conflicted: 0 }]];
+  } };
+  await assertRoomBookable(competingConn, {
+    roomId: 3, checkIn, checkOut, adults: 1, children: 0, allowCompetingHolds: true,
+  }, { status: 'Bos', capacity: 2 });
 });
 
 test('model roomTypes showcase omits physical room identifiers and includes complimentary services', async () => {

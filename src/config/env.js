@@ -35,7 +35,7 @@ function readSslConfig(env) {
     throw new Error('DB_SSL 0 veya 1 olmalıdır.');
   }
 
-  const ssl = { rejectUnauthorized: true };
+  const ssl = { rejectUnauthorized: true, verifyIdentity: true };
   const rawCa = env.DB_SSL_CA?.trim();
 
   if (rawCa) {
@@ -64,6 +64,10 @@ export function readConfig(env = process.env) {
   const databaseHost = env.DB_HOST || '127.0.0.1';
   const isLocalDatabase = ['127.0.0.1', 'localhost', 'db'].includes(databaseHost);
   const ssl = readSslConfig(env);
+
+  if (!isLocalDatabase && !ssl) {
+    throw new Error('Uzak MySQL bağlantısında DB_SSL=1 ile doğrulanmış TLS zorunludur.');
+  }
 
   const database = {
     host: databaseHost,

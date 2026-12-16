@@ -215,9 +215,11 @@ html {
 }
 
 .checkbox-item input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   flex: 0 0 auto;
+  accent-color: var(--color-primary);
+  cursor: pointer;
 }
 
 @media (max-width: 640px) {

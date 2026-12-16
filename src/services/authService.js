@@ -1,5 +1,6 @@
 import { verifyPassword } from '../utils/password.js';
 import { createAccessToken, verifyAccessToken, TOKEN_TTL_SECONDS } from '../utils/token.js';
+import { createAppError } from '../utils/errors.js';
 
 function isAllowedStaff(user) {
   return user !== null
@@ -20,9 +21,7 @@ export function createAuthService({ model, jwtSecret }) {
       const passwordMatches = await verifyPassword(password, allowed ? user.passwordHash : null);
 
       if (!allowed || !passwordMatches) {
-        const error = new Error('Kullanıcı adı veya parola hatalı.');
-        error.code = 'INVALID_CREDENTIALS';
-        throw error;
+        throw createAppError('INVALID_CREDENTIALS', 'Kullanıcı adı veya parola hatalı.', 401);
       }
 
       return {
@@ -38,17 +37,13 @@ export function createAuthService({ model, jwtSecret }) {
       try {
         userId = verifyAccessToken(token, jwtSecret);
       } catch {
-        const error = new Error('Geçerli bir oturum gereklidir.');
-        error.code = 'UNAUTHORIZED';
-        throw error;
+        throw createAppError('UNAUTHORIZED', 'Geçerli bir oturum gereklidir.', 401);
       }
 
       // Rol veya aktiflik değişiklikleri token süresi dolmadan da geçerli olur.
       const user = await model.findById(userId);
       if (!isAllowedStaff(user)) {
-        const error = new Error('Geçerli bir oturum gereklidir.');
-        error.code = 'UNAUTHORIZED';
-        throw error;
+        throw createAppError('UNAUTHORIZED', 'Geçerli bir oturum gereklidir.', 401);
       }
 
       return publicUser(user);

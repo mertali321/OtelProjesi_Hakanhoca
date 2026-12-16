@@ -61,6 +61,10 @@ const paymentSelectColumns = `
   p.tahsil_eden_kullanici_id AS collectedByUserId
 `;
 
+function toNullableNumber(value) {
+  return value === null || value === undefined ? null : Number(value);
+}
+
 function mapExtraService(row) {
   if (!row) {
     return null;
@@ -71,7 +75,7 @@ function mapExtraService(row) {
     name: row.name,
     category: row.category ?? null,
     unitPrice: Number(row.unitPrice),
-    vatRate: row.vatRate === null || row.vatRate === undefined ? null : Number(row.vatRate),
+    vatRate: toNullableNumber(row.vatRate),
     description: row.description ?? null,
   };
 }
@@ -83,7 +87,7 @@ function mapStay(row) {
 
   return {
     id: Number(row.id),
-    reservationId: row.reservationId === null || row.reservationId === undefined ? null : Number(row.reservationId),
+    reservationId: toNullableNumber(row.reservationId),
     reservationCode: row.reservationCode ?? null,
     guestId: Number(row.guestId),
     guestFirstName: row.guestFirstName,
@@ -138,17 +142,14 @@ function mapPayment(row) {
 
   return {
     id: Number(row.id),
-    reservationId: row.reservationId === null || row.reservationId === undefined ? null : Number(row.reservationId),
-    stayId: row.stayId === null || row.stayId === undefined ? null : Number(row.stayId),
+    reservationId: toNullableNumber(row.reservationId),
+    stayId: toNullableNumber(row.stayId),
     paymentTime: row.paymentTime,
     amount: Number(row.amount),
     paymentMethod: row.paymentMethod,
     status: row.status,
     receiptCode: row.receiptCode ?? null,
-    collectedByUserId:
-      row.collectedByUserId === null || row.collectedByUserId === undefined
-        ? null
-        : Number(row.collectedByUserId),
+    collectedByUserId: toNullableNumber(row.collectedByUserId),
   };
 }
 
@@ -159,7 +160,7 @@ function mapCheckoutResult(row) {
 
   return {
     stayId: Number(row.konaklama_id),
-    paymentId: row.odeme_id === null || row.odeme_id === undefined ? null : Number(row.odeme_id),
+    paymentId: toNullableNumber(row.odeme_id),
     totalAmount: Number(row.toplam_tutar ?? 0),
     previousPaid: Number(row.onceki_odeme ?? 0),
     balancePaid: Number(row.bakiye ?? 0),
@@ -556,18 +557,55 @@ export function createStayModel(pool, { onlineBookingEnabled = false } = {}) {
     },
 
     /**
-     * Amaç: Aktif bir konaklamaya ek hizmet kalemi ekler.
-     * Tablolar: KonaklamaHizmeti (yazma).
-     * SQL Kuralları: Parametreli `INSERT` çalıştırır; `toplam_tutar` veritabanı tarafından hesaplanır/doğrulanır.
+     * Amaç: Aktif bir konaklamaya transaction ve satır kilidi altında ek hizmet kalemi ekler.
+     * Tablolar: Konaklama (kilitleme), EkHizmet (paylaşımlı okuma), KonaklamaHizmeti (yazma).
+     * SQL Kuralları: `Konaklama` satırını `FOR UPDATE` ile kilitleyip açık olduğunu doğrular (checkout yarışını önler), `EkHizmet` fiyatını `FOR SHARE` ile okur ve `KonaklamaHizmeti` tablosuna yazar.
      */
-    async addStayService({ stayId, serviceId, quantity, unitPrice, userId = null }) {
-      const [result] = await pool.execute(
-        `INSERT INTO KonaklamaHizmeti (konaklama_id, hizmet_id, adet, birim_fiyat, ekleyen_personel_id)
-         VALUES (?, ?, ?, ?, (SELECT personel_id FROM Kullanici WHERE kullanici_id = ?))`,
-        [stayId, serviceId, quantity, unitPrice, userId ?? null],
-      );
+    async addStayService({ stayId, serviceId, quantity, unitPrice = null, userId = null }) {
+      return withInventoryTransaction(pool, async (connection) => {
+        const [stayRows] = await connection.execute(
+          `SELECT k.konaklama_id AS id, k.durum AS status, k.fiili_cikis_zamani AS checkOutTime
+           FROM Konaklama AS k
+           WHERE k.konaklama_id = ?
+           FOR UPDATE`,
+          [stayId],
+        );
+        const stay = stayRows[0] ?? null;
+        if (!stay) {
+          throw createAppError('RESOURCE_NOT_FOUND', 'Konaklama bulunamadı.', 404);
+        }
+        if (stay.status !== 'DevamEdiyor' || stay.checkOutTime !== null) {
+          throw createAppError(
+            'CONFLICT',
+            'Yalnızca devam eden konaklamalara ek hizmet eklenebilir.',
+            409,
+          );
+        }
 
-      return Number(result.insertId);
+        const [serviceRows] = await connection.execute(
+          `SELECT ${extraServiceSelectColumns}
+           FROM EkHizmet
+           WHERE hizmet_id = ?
+           FOR SHARE`,
+          [serviceId],
+        );
+        const extraService = serviceRows[0] ?? null;
+        if (!extraService) {
+          throw createAppError('RESOURCE_NOT_FOUND', 'Ek hizmet bulunamadı.', 404);
+        }
+
+        const resolvedUnitPrice = unitPrice !== null && unitPrice !== undefined
+          ? unitPrice
+          : Number(extraService.unitPrice);
+
+        const [result] = await connection.execute(
+          `INSERT INTO KonaklamaHizmeti (konaklama_id, hizmet_id, adet, birim_fiyat, ekleyen_personel_id)
+           VALUES (?, ?, ?, ?, (SELECT personel_id FROM Kullanici WHERE kullanici_id = ?))`,
+          [stayId, serviceId, quantity, resolvedUnitPrice, userId ?? null],
+        );
+
+        return Number(result.insertId);
+      });
     },
 
     /**
@@ -645,9 +683,9 @@ export function createStayModel(pool, { onlineBookingEnabled = false } = {}) {
     },
 
     /**
-     * Amaç: Rezervasyon veya konaklama için tamamlanmış bir ödeme kaydı oluşturur; çevrimiçi rezervasyonlara doğrudan ön ödeme eklenmesini engeller.
-     * Tablolar: Odeme (yazma), Rezervasyon (kilitleme), RezervasyonTutma (okuma).
-     * SQL Kuralları: Yalnızca rezervasyona bağlı çevrimiçi ödemede `withInventoryTransaction` + `FOR UPDATE` ile tutma kaynağı kontrolü yapar; `INSERT` sırasında `trg_odeme_log_ai` trigger'ı çalışır.
+     * Amaç: Rezervasyon veya açık konaklama için tamamlanmış bir ödeme kaydı oluşturur; checkout yarışı ve çevrimiçi ön ödeme kuralını transaction içinde korur.
+     * Tablolar: Odeme (yazma), Konaklama (kilitleme), Rezervasyon (kilitleme), RezervasyonTutma (okuma).
+     * SQL Kuralları: `stayId` varsa `Konaklama` satırını `FOR UPDATE` ile kilitleyip açık olduğunu ve `reservationId` eşleşmesini doğrular; çevrimiçi rezervasyon ön ödemesinde `Rezervasyon` satırını kilitleyip tutma kaynağını denetler; `trg_odeme_log_ai` tetiklenir.
      */
     async createPayment({
       reservationId = null,
@@ -657,7 +695,7 @@ export function createStayModel(pool, { onlineBookingEnabled = false } = {}) {
       receiptCode = null,
       collectedByUserId,
     }) {
-      const insertPayment = async (executor) => {
+      const insertPayment = async (executor, resolvedReservationId = reservationId) => {
         const [result] = await executor.execute(
           `INSERT INTO Odeme (
              rezervasyon_id,
@@ -668,13 +706,44 @@ export function createStayModel(pool, { onlineBookingEnabled = false } = {}) {
              dekont_veya_pos_kodu,
              tahsil_eden_kullanici_id
            ) VALUES (?, ?, ?, ?, 'Tamamlandi', ?, ?)`,
-          [reservationId, stayId, amount, paymentMethod, receiptCode, collectedByUserId],
+          [resolvedReservationId, stayId, amount, paymentMethod, receiptCode, collectedByUserId],
         );
 
         return Number(result.insertId);
       };
-      if (!onlineBookingEnabled || reservationId === null || stayId !== null) {
-        return insertPayment(pool);
+
+      if (stayId !== null) {
+        return withInventoryTransaction(pool, async (connection) => {
+          const [stayRows] = await connection.execute(
+            `SELECT k.konaklama_id AS id, k.rezervasyon_id AS reservationId,
+                    k.durum AS status, k.fiili_cikis_zamani AS checkOutTime
+             FROM Konaklama AS k
+             WHERE k.konaklama_id = ?
+             FOR UPDATE`,
+            [stayId],
+          );
+          const stay = stayRows[0] ?? null;
+          if (!stay) {
+            throw createAppError('RESOURCE_NOT_FOUND', 'Konaklama bulunamadı.', 404);
+          }
+          if (stay.status !== 'DevamEdiyor' || stay.checkOutTime !== null) {
+            throw createAppError('CONFLICT', 'Kapanmış konaklamaya ödeme eklenemez.', 409);
+          }
+          const stayReservationId = toNullableNumber(stay.reservationId);
+          if (reservationId !== null && stayReservationId !== reservationId) {
+            throw createAppError(
+              'CONFLICT',
+              'Gönderilen rezervasyon kimliği bu konaklamayla eşleşmiyor.',
+              409,
+            );
+          }
+          const resolvedReservationId = reservationId !== null ? reservationId : stayReservationId;
+          return insertPayment(connection, resolvedReservationId);
+        });
+      }
+
+      if (!onlineBookingEnabled || reservationId === null) {
+        return insertPayment(pool, reservationId);
       }
       return withInventoryTransaction(pool, async (connection) => {
         // Lock the reservation before reading its online source. Approval uses
@@ -693,7 +762,7 @@ export function createStayModel(pool, { onlineBookingEnabled = false } = {}) {
         if (holds.length) {
           throw createAppError('CONFLICT', 'Çevrimiçi rezervasyonun demo ön ödemesi yalnızca onay işlemiyle kaydedilebilir.', 409);
         }
-        return insertPayment(connection);
+        return insertPayment(connection, reservationId);
       });
     },
   };
