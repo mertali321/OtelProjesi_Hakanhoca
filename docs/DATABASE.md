@@ -1,6 +1,6 @@
 # Veritabanı ve doğrulama kapsamı
 
-Kök dizindeki `er_diyagram.png` temel otel ilişkilerini gösterir. `sql/01_sema.sql` ile `sql/08_ornek_veri.sql` arası bu yapıyı kurar. Müşteri sitesi için eklenen iki tablonun tanımı `sql/09_online_booking.sql` dosyasındadır.
+Kök dizindeki `er_diyagram_detayli.png` (17 tablo + 27 FK), `triggerlar_haritasi.png` (23 trigger) ve `prosedurler_viewler_ve_kilit.png` (3 view, 5 prosedür, 1 fonksiyon ve 5 dk kademeli kilit akışı) veritabanının güncel görsel özetlerini sunar. `sql/01_sema.sql` ile `sql/12_tablo_koruma_event.sql` arası bu yapıyı sırayla kurar.
 
 ## Kurulum sırası ve son yapı
 
@@ -15,8 +15,11 @@ Kök dizindeki `er_diyagram.png` temel otel ilişkilerini gösterir. `sql/01_sem
 | 07 | Bir function, beş procedure ve iki view |
 | 08 | İsteğe bağlı sahte örnek veri |
 | 09 | Müşteri oda ayırması, hizmet fiyatı kayıtları ve çevrimiçi konaklama hesabı |
+| 10 | Kampanya ücretsiz hizmet eşleşmesi (`OdaTipiUcretsizHizmet`), 5 dk kademeli kilit sütunları, `vw_secili_odeme_bekleyen_odalar` görünümü ve ödeme/kapalı konaklama güvenlik trigger'ları |
+| 11 | İsteğe bağlı zenginleştirilmiş demo oda türleri, 10 ek hizmet ve kampanya verisi (`DB_SEED_DEMO=1`) |
+| 12 | `ev_kritik_tablo_onarim` MySQL Event Scheduler tanımı (yanlışlıkla `DROP TABLE` edilen uç tabloları 10 sn içinde boş şemasıyla yeniden oluşturur) |
 
-Son yapıda 14 tablo bulunur. `EkHizmetler`, `KonaklamaHizmetleri` ve `IslemLogu` adları 05 aşamasında `EkHizmet`, `KonaklamaHizmeti` ve `IslemLog` olur. `Rezervasyon.oda_tipi_id` kaldırılır. Eski oda atanmamış kayıtların oda tipi `RezervasyonOdaTalebi` tablosunda korunur.
+Son yapıda **17 tablo**, **23 trigger**, **5 procedure**, **1 function**, **3 view** ve **1 MySQL Event** bulunur. `EkHizmetler`, `KonaklamaHizmetleri` ve `IslemLogu` adları 05 aşamasında `EkHizmet`, `KonaklamaHizmeti` ve `IslemLog` olur. `Rezervasyon.oda_tipi_id` kaldırılır. Eski oda atanmamış kayıtların oda tipi `RezervasyonOdaTalebi` tablosunda korunur.
 
 ## İlişkiler
 
@@ -41,7 +44,19 @@ Personel onayı mevcut `Rezervasyon.durum` alanını `Onaylandi` yapar ve `Odeme
 
 `fn_oda_tutari`, sezonlara göre oda ücretini hesaplar. `sp_musait_odalar`, tarih ve oda tipine göre müsait odaları getirir. `sp_konaklama_hesapla` ve `sp_konaklama_tutari`, oda ve ek hizmet ücretlerini toplar. `sp_aylik_rapor`, gelir ve doluluk döndürür. `sp_check_out`, transaction içinde çıkış ve kalan tahsilat kaydını oluşturur.
 
-`vw_gunluk_giris_cikis` günlük planlanan hareketleri, `vw_oda_durumu` oda durumuyla son tamamlanmış temizlik zamanını gösterir.
+`vw_gunluk_giris_cikis` günlük planlanan hareketleri, `vw_oda_durumu` oda durumuyla son tamamlanmış temizlik zamanını, `vw_secili_odeme_bekleyen_odalar` ise kademeli 5 dk kilit altındaki aktif tutmaları ve bakan kişi kotasını (`1 + FLOOR(gecen_saniye / 300)`) gösterir.
+
+## Otomatik tablo onarım eventi (`ev_kritik_tablo_onarim`)
+
+MySQL'de DDL Trigger (`ON DROP TABLE`) bulunmadığı ve trigger içinde `CREATE TABLE` yasak olduğu için `sql/12_tablo_koruma_event.sql` dosyasında **MySQL 8.4 Event Scheduler** (`--event-scheduler=ON`) kullanılır. `ev_kritik_tablo_onarim` eventi her **10 saniyede** bir yalnızca `information_schema.TABLES` üzerinden (normal çalışmada DDL kilidi oluşturmadan) şu 5 uç tablonun varlığını kontrol eder:
+
+- `IslemLog` (silinirse `Rezervasyon` ve `Odeme` log trigger'ları kilitlenir)
+- `TemizlikKaydi` (silinirse `vw_oda_durumu` çalışmaz)
+- `SezonFiyati` (silinirse `fn_oda_tutari` çalışmaz)
+- `OdaTipiUcretsizHizmet` (silinirse kampanya ücretsiz ekstraları çalışmaz)
+- `RezervasyonOdaTalebi` (silinirse 3NF oda tipi talepleri çalışmaz)
+
+Herhangi biri yanlışlıkla `DROP TABLE` edilirse event, uygulamanın kesintisiz devam edebilmesi için tabloyu aynı InnoDB şeması ve yabancı anahtarlarıyla boş olarak yeniden oluşturur ve `IslemLog` tablosuna `tablo_otomatik_onarildi` kaydı düşer. Ana tablolar (`Oda`, `Misafir`, `Rezervasyon`, `Konaklama`, `Kullanici`, `OdaTipi`, `EkHizmet`, `Personel`) ayrıca Foreign Key kısıtları ve `otel_app` kullanıcısına `DROP` yetkisi verilmemesiyle korunur.
 
 ## İncelemede belirlenen konular
 

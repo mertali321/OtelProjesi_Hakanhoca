@@ -23,6 +23,7 @@ esac
 # Online tutma tabloları ve sabit fiyat hesabı, isteğe bağlı eski demo verisinden sonra kurulur.
 run_sql < /opt/otel/sql/09_online_booking.sql
 run_sql < /opt/otel/sql/10_kampanya_ek_hizmet_ve_kademeli_kilit.sql
+run_sql < /opt/otel/sql/12_tablo_koruma_event.sql
 
 # Katalog zenginleştirmesi yalnızca açıkça seçilen sahte demo kurulumunda yapılır.
 case "${DB_SEED_DEMO:-0}" in
