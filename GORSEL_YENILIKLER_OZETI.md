@@ -46,6 +46,11 @@
 - Tıklanabilir KPI durum filtreleri (`Boş`, `Dolu`, `Temizlikte`, `Bakım / Arızalı`), filtre temizleme ve eşleşen kayıt özet rozetleri eklendi.
 - Yerel `window.confirm` yerine erişilebilir silme onay modalı, sezon/ekstra/oda düzenleme formlarında istemci ön doğrulamaları ve değişiklik yoksa gereksiz `PATCH`/`PUT` isteklerini önleyen kontroller eklendi.
 
+### D. RFID & Oda Takip Sekmesi (Yalnızca `rfid` Dalı — `public/index.html`, `rfid-panel.js`, `styles.css`)
+- **Sade Araç Çubuğu & Modal Akışı:** Gereksiz üst başlık ve alt açıklamalar kaldırıldı (`#rfid-heading` ekran okuyucular için `.sr-only`), üst çubuğa **Kart Ekle**, **Kart Tanımlama Modunu Başlat/Durdur** ve **Yenile** düğmeleri ile durum rozetleri (`Tanımlama: Kapalı/Açık`, `Canlı izleme`) yerleştirildi.
+- **Kart Ekleme Modalı & Kompakt Enrollment Bandı:** Sayfa ortasındaki sabit kart formu kaldırılıp `#action-dialog` modalına taşındı; STM32 tanımlama modu yalnızca aktifken veya yeni kart yakalandığında kompakt durum bandı gösteriliyor ve **Kartı Kaydet** ile yakalanan UID modal formuna doğrudan aktarılıyor.
+- **Tıklanabilir KPI Filtreleri & Tablo Hizalaması:** `Odada Olanlar`, `Dışarıda Olanlar`, `Henüz Girmeyenler` ve `Master Kart` KPI kartları tıklanabilir filtre düğmelerine (`.kpi-filter`, `aria-pressed`) dönüştürüldü (`Tüm odaları göster` / `Tüm kartları göster` sıfırlamasıyla). `window.confirm` yerine erişilebilir silme onay modalı eklendi; işlem butonları `.actions-cell` + `.row-actions` (`flex-wrap: nowrap`) ile hizalandı.
+
 ---
 
 ## 3. Değişen Dosyalar ve Doğrulama
@@ -60,6 +65,6 @@
 - **`ui/kaizen-gorsel-yenilikler` (`11824ef`):**
   - `node --check`: `public/app.js`, `public/booking/booking.js`, `public/rooms/rooms-panel.js` → **0 hata**
   - `npm test` → **183 pass, 0 fail, 3 skipped** (toplam 186)
-- **`rfid` (`55e9d96`):**
+- **`rfid` (`55e9d96` + RFID görsel revizyonu):**
   - `node --check`: `public/app.js`, `public/booking/booking.js`, `public/rooms/rooms-panel.js`, `public/rfid-panel.js` → **0 hata**
   - `npm test` → **192 pass, 0 fail, 3 skipped** (toplam 195)

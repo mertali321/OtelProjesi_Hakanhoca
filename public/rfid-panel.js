@@ -45,10 +45,11 @@ const state = {
   pollTimer: null,
   pollIntervalMs: 0,
   loading: false,
-  highlightTimer: null,
   lastCapturedUid: '',
   lastCapturedAt: '',
   enrollmentActive: false,
+  roomFilter: '',
+  cardFilter: '',
   rooms: [],
   cards: [],
   recentLogs: [],
@@ -59,14 +60,18 @@ const $ = (id) => document.getElementById(id);
 
 function getEls() {
   return {
+    tabPanel: $('tab-rfid'),
     pollBadge: $('rfid-poll-badge'),
+    btnCreate: $('btn-rfid-create'),
     btnRefresh: $('btn-refresh-rfid'),
+    btnSaveCaptured: $('btn-rfid-save-captured'),
     kpiInside: $('rfid-kpi-inside'),
     kpiOutside: $('rfid-kpi-outside'),
     kpiPending: $('rfid-kpi-pending'),
     kpiCards: $('rfid-kpi-cards'),
     kpiMasters: $('rfid-kpi-masters'),
     roomsCount: $('rfid-rooms-count'),
+    roomsFilterClear: $('rfid-rooms-filter-clear'),
     roomsBody: $('rfid-rooms-body'),
     enrollmentBanner: $('rfid-enrollment-banner'),
     enrollmentStatus: $('rfid-enrollment-status'),
@@ -75,16 +80,8 @@ function getEls() {
     capturedBar: $('rfid-captured-bar'),
     capturedUid: $('rfid-captured-uid'),
     capturedTime: $('rfid-captured-time'),
-    cardForm: $('rfid-card-form'),
-    cardUidInput: $('rfid-card-uid'),
-    cardUidError: $('rfid-card-uid-error'),
-    cardTypeSelect: $('rfid-card-type'),
-    cardRoomSelect: $('rfid-card-room'),
-    cardRoomError: $('rfid-card-room-error'),
-    cardLabelInput: $('rfid-card-label'),
-    cardActiveInput: $('rfid-card-active'),
-    cardSubmitBtn: $('rfid-card-submit'),
     cardsCount: $('rfid-cards-count'),
+    cardsFilterClear: $('rfid-cards-filter-clear'),
     cardsBody: $('rfid-cards-body'),
     logsCount: $('rfid-logs-count'),
     logsBody: $('rfid-logs-body'),
@@ -126,6 +123,13 @@ function actionBtn(label, variant, onClick, { disabled = false, title = '', aria
   return btn;
 }
 
+function actionsCell(buttons) {
+  const wrap = el('div', 'row-actions');
+  if (buttons.length) wrap.append(...buttons);
+  else wrap.textContent = '—';
+  return cell(wrap, 'actions-cell');
+}
+
 function normalizeUid(value) {
   return String(value || '').trim().toUpperCase();
 }
@@ -153,60 +157,6 @@ function setTableState(tbody, colSpan, message) {
   const td = cell(message, 'table-state');
   td.colSpan = colSpan;
   tbody.append(row(td));
-}
-
-function clearFormErrors() {
-  const els = getEls();
-  if (els.cardUidError) els.cardUidError.textContent = '';
-  if (els.cardRoomError) els.cardRoomError.textContent = '';
-}
-
-function syncRoomSelectDisabled() {
-  const els = getEls();
-  if (!els.cardTypeSelect || !els.cardRoomSelect) return;
-  const isMaster = els.cardTypeSelect.value === 'Master';
-  els.cardRoomSelect.disabled = isMaster;
-  if (isMaster) {
-    els.cardRoomSelect.value = '';
-    if (els.cardRoomError) els.cardRoomError.textContent = '';
-  }
-}
-
-function updateRoomOptions(rooms) {
-  const els = getEls();
-  const select = els.cardRoomSelect;
-  if (!select) return;
-  const previous = select.value;
-  select.textContent = '';
-
-  const emptyOpt = el('option', '', 'Oda seçin...');
-  emptyOpt.value = '';
-  select.append(emptyOpt);
-
-  for (const room of rooms) {
-    const roomId = room.roomId ?? room.oda_id ?? room.id;
-    const roomNumber = room.roomNumber ?? room.oda_numarasi ?? String(roomId);
-    const roomStatus = room.roomStatus ?? room.oda_durumu ?? '';
-    const statusLabel = ROOM_STATUS_META[roomStatus]?.[0] || roomStatus;
-    const opt = el('option', '', statusLabel ? `Oda ${roomNumber} (${statusLabel})` : `Oda ${roomNumber}`);
-    opt.value = String(roomId);
-    select.append(opt);
-  }
-
-  if (previous) select.value = previous;
-  syncRoomSelectDisabled();
-}
-
-function triggerUidHighlight(inputEl) {
-  if (!inputEl) return;
-  inputEl.classList.remove('rfid-uid-highlight');
-  // Yeniden tetiklemek için reflow zorla.
-  void inputEl.offsetWidth;
-  inputEl.classList.add('rfid-uid-highlight');
-  window.clearTimeout(state.highlightTimer);
-  state.highlightTimer = window.setTimeout(() => {
-    inputEl.classList.remove('rfid-uid-highlight');
-  }, 4000);
 }
 
 function stopPolling() {
@@ -272,11 +222,13 @@ function describeScanResponse(res) {
 async function runButtonAction(btn, fn) {
   if (!btn || btn.disabled) return;
   btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
   try {
     await fn();
   } catch (error) {
     state.ctx?.handleError?.(error);
   } finally {
+    btn.removeAttribute('aria-busy');
     btn.disabled = false;
   }
 }
@@ -292,6 +244,21 @@ async function simulateScan({ uid, targetRoomId, btn }) {
     state.ctx?.showStatus?.(message, tone);
     await loadOverview({ silent: true });
   });
+}
+
+function syncKpiFilterState() {
+  const els = getEls();
+  if (!els.tabPanel) return;
+  for (const btn of els.tabPanel.querySelectorAll('[data-rfid-room-filter]')) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.rfidRoomFilter === state.roomFilter));
+  }
+  for (const btn of els.tabPanel.querySelectorAll('[data-rfid-card-filter]')) {
+    const target = btn.dataset.rfidCardFilter;
+    const active = target === 'all' ? state.cardFilter === '' && state.cards.length > 0 && state.roomFilter === '' : target === state.cardFilter;
+    btn.setAttribute('aria-pressed', String(active));
+  }
+  if (els.roomsFilterClear) els.roomsFilterClear.hidden = !state.roomFilter;
+  if (els.cardsFilterClear) els.cardsFilterClear.hidden = !state.cardFilter;
 }
 
 function renderKpis(rooms, cards) {
@@ -314,17 +281,31 @@ function renderKpis(rooms, cards) {
   if (els.kpiPending) els.kpiPending.textContent = String(pending);
   if (els.kpiCards) els.kpiCards.textContent = String(cards.length);
   if (els.kpiMasters) els.kpiMasters.textContent = String(masterCount);
+  syncKpiFilterState();
 }
 
 function renderRooms(rooms, cards) {
   const els = getEls();
-  if (els.roomsCount) els.roomsCount.textContent = String(rooms.length);
-  if (!rooms.length) {
-    return setTableState(els.roomsBody, 7, 'Kayıtlı oda bulunamadı.');
+  const visibleRooms = state.roomFilter
+    ? rooms.filter((r) => (r.presenceState || 'KonaklamaYok') === state.roomFilter)
+    : rooms;
+
+  if (els.roomsCount) {
+    els.roomsCount.textContent = state.roomFilter
+      ? `${visibleRooms.length} / ${rooms.length}`
+      : String(rooms.length);
+  }
+  syncKpiFilterState();
+
+  if (!visibleRooms.length) {
+    const emptyMsg = state.roomFilter
+      ? 'Seçilen varlık durumunda oda bulunmuyor.'
+      : 'Kayıtlı oda bulunamadı.';
+    return setTableState(els.roomsBody, 7, emptyMsg);
   }
 
   els.roomsBody.textContent = '';
-  for (const room of rooms) {
+  for (const room of visibleRooms) {
     const roomId = room.roomId ?? room.oda_id ?? room.id;
     const roomNumber = room.roomNumber ?? room.oda_numarasi ?? String(roomId);
     const roomStatus = room.roomStatus ?? room.oda_durumu ?? '';
@@ -373,7 +354,7 @@ function renderRooms(rooms, cards) {
 
     const lastScanAt = room.lastScanAt ?? room.son_okutma_zamani ?? null;
     const scanBtn = actionBtn(
-      'Kart Okut (Test)',
+      'Test Okut',
       'secondary',
       (btn) => simulateScan({ uid: testUid, targetRoomId: roomId, btn }),
       {
@@ -389,8 +370,8 @@ function renderRooms(rooms, cards) {
       cell(guestCellContent),
       cell(badge(presenceLabel, presenceTone)),
       cell(uidContent),
-      cell(formatDateTime(lastScanAt), 'num'),
-      cell(scanBtn),
+      cell(formatDateTime(lastScanAt), 'num nowrap'),
+      actionsCell([scanBtn]),
     ));
   }
 }
@@ -398,32 +379,34 @@ function renderRooms(rooms, cards) {
 function renderEnrollment(enrollment) {
   const els = getEls();
   const isActive = Boolean(enrollment?.active);
+  const capturedUid = normalizeUid(enrollment?.capturedUid);
+  const capturedAt = enrollment?.capturedAt || '';
   state.enrollmentActive = isActive;
 
-  if (els.enrollmentBanner) {
-    els.enrollmentBanner.classList.toggle('is-active', isActive);
-  }
   if (els.enrollmentStatus) {
     els.enrollmentStatus.className = `badge ${isActive ? 'badge-warning' : 'badge-neutral'}`;
-    els.enrollmentStatus.textContent = isActive ? 'Açık (Kart Bekleniyor)' : 'Kapalı';
+    els.enrollmentStatus.textContent = isActive ? 'Tanımlama: Açık' : 'Tanımlama: Kapalı';
   }
   if (els.btnToggleEnrollment) {
     els.btnToggleEnrollment.textContent = isActive
-      ? 'Kart Tanımlama Modunu Durdur'
+      ? 'Tanımlama Modunu Durdur'
       : 'Kart Tanımlama Modunu Başlat';
-    els.btnToggleEnrollment.className = isActive ? 'btn btn-danger' : 'btn btn-primary';
+    els.btnToggleEnrollment.className = isActive ? 'btn btn-danger' : 'btn btn-secondary';
+  }
+  if (els.enrollmentBanner) {
+    els.enrollmentBanner.hidden = !isActive && !capturedUid;
+    els.enrollmentBanner.classList.toggle('is-active', isActive);
   }
   if (els.enrollmentHint) {
     if (isActive) {
       const expiresText = enrollment?.expiresAt ? ` (Bitiş: ${formatDateTime(enrollment.expiresAt)})` : '';
       els.enrollmentHint.textContent = `Yeni bir kayıtsız kartı STM32 okuyucusuna okutun. Her 2 saniyede bir kontrol ediliyor${expiresText}.`;
+    } else if (capturedUid) {
+      els.enrollmentHint.textContent = 'Yakalanan kart UID bilgisini "Kartı Kaydet" ile sisteme ekleyebilirsiniz.';
     } else {
-      els.enrollmentHint.textContent = 'Yeni kart eklemek için modu başlatın veya kart UID değerini elle girin.';
+      els.enrollmentHint.textContent = '';
     }
   }
-
-  const capturedUid = normalizeUid(enrollment?.capturedUid);
-  const capturedAt = enrollment?.capturedAt || '';
 
   if (capturedUid && els.capturedBar && els.capturedUid) {
     els.capturedBar.hidden = false;
@@ -436,12 +419,7 @@ function renderEnrollment(enrollment) {
     if (isNewCapture) {
       state.lastCapturedUid = capturedUid;
       state.lastCapturedAt = capturedAt;
-      if (els.cardUidInput) {
-        els.cardUidInput.value = capturedUid;
-        triggerUidHighlight(els.cardUidInput);
-        if (els.cardUidError) els.cardUidError.textContent = '';
-      }
-      state.ctx?.showStatus?.(`Yeni kart yakalandı ve forma dolduruldu: ${capturedUid}`, 'warning');
+      state.ctx?.showStatus?.(`Yeni kart yakalandı: ${capturedUid}`, 'warning');
     }
   } else if (els.capturedBar) {
     els.capturedBar.hidden = true;
@@ -450,6 +428,133 @@ function renderEnrollment(enrollment) {
   }
 
   ensurePolling(isActive ? ENROLLMENT_POLL_MS : NORMAL_POLL_MS);
+}
+
+function buildRoomSelectOptions(includeMasterEmpty = true) {
+  const options = includeMasterEmpty ? [{ value: '', label: 'Oda seçin...' }] : [];
+  for (const r of state.rooms) {
+    const rId = r.roomId ?? r.oda_id ?? r.id;
+    const rNo = r.roomNumber ?? r.oda_numarasi ?? String(rId);
+    const rStatus = r.roomStatus ?? r.oda_durumu ?? '';
+    const statusLabel = ROOM_STATUS_META[rStatus]?.[0] || rStatus;
+    options.push({
+      value: String(rId),
+      label: statusLabel ? `Oda ${rNo} (${statusLabel})` : `Oda ${rNo}`,
+    });
+  }
+  return options;
+}
+
+function bindCardTypeRoomSync(typeId, roomId) {
+  const typeEl = $(typeId);
+  const roomEl = $(roomId);
+  const syncDialogRoom = () => {
+    if (!typeEl || !roomEl) return;
+    const isMaster = typeEl.value === 'Master';
+    roomEl.disabled = isMaster;
+    if (isMaster) {
+      roomEl.value = '';
+      roomEl.removeAttribute('aria-invalid');
+    }
+  };
+  syncDialogRoom();
+  typeEl?.addEventListener('change', syncDialogRoom);
+}
+
+function openCreateCardDialog(triggerBtn, prefillUid = '') {
+  const openDialog = state.ctx?.openDialog;
+  if (!openDialog) return;
+
+  openDialog({
+    title: 'Yeni RFID Kartı Ekle',
+    submitLabel: 'Kartı Kaydet',
+    trigger: triggerBtn,
+    fields: [
+      {
+        id: 'new-rfid-uid',
+        name: 'uid',
+        label: 'Kart UID',
+        type: 'text',
+        required: true,
+        maxlength: 50,
+        value: normalizeUid(prefillUid),
+        placeholder: 'Örn. AC:9F:1A:06',
+      },
+      {
+        id: 'new-rfid-type',
+        name: 'cardType',
+        label: 'Kart Tipi',
+        type: 'select',
+        value: 'OdaKarti',
+        options: [
+          { value: 'OdaKarti', label: 'Oda Kartı' },
+          { value: 'Master', label: 'Master Kart' },
+        ],
+      },
+      {
+        id: 'new-rfid-room',
+        name: 'roomId',
+        label: 'Bağlı Oda',
+        type: 'select',
+        value: '',
+        options: buildRoomSelectOptions(true),
+      },
+      {
+        id: 'new-rfid-label',
+        name: 'label',
+        label: 'Etiket (isteğe bağlı)',
+        type: 'text',
+        maxlength: 100,
+        placeholder: 'Örn. Oda 201 Yedek Kartı',
+      },
+      {
+        id: 'new-rfid-active',
+        name: 'isActive',
+        label: 'Kart aktif olsun',
+        type: 'checkbox',
+        checked: true,
+      },
+    ],
+    onSubmit: async (fd) => {
+      const uidInput = $('new-rfid-uid');
+      const roomSelect = $('new-rfid-room');
+      const uid = normalizeUid(fd.get('uid'));
+      const cardType = String(fd.get('cardType') || 'OdaKarti');
+      const roomRaw = String(fd.get('roomId') || '').trim();
+      const label = String(fd.get('label') || '').trim();
+      const isActive = $('new-rfid-active')?.checked ?? false;
+
+      if (!UID_PATTERN.test(uid)) {
+        uidInput?.setAttribute('aria-invalid', 'true');
+        uidInput?.focus();
+        throw new Error('Geçerli bir UID girin (örn. AC:9F:1A:06).');
+      }
+      if (cardType === 'OdaKarti' && !roomRaw) {
+        roomSelect?.setAttribute('aria-invalid', 'true');
+        roomSelect?.focus();
+        throw new Error('Oda Kartı için bağlı oda seçilmelidir.');
+      }
+
+      await state.ctx.apiRequest('/rfid/cards', {
+        method: 'POST',
+        body: {
+          uid,
+          cardType,
+          roomId: cardType === 'Master' ? null : Number(roomRaw),
+          label: label || undefined,
+          isActive,
+        },
+      });
+      state.lastCapturedUid = '';
+      state.lastCapturedAt = '';
+      state.ctx?.showStatus?.(`Yeni kart tanımlandı: ${uid}`, 'success');
+      await loadOverview({ silent: true });
+    },
+  });
+
+  const uidEl = $('new-rfid-uid');
+  if (uidEl) uidEl.classList.add('rfid-uid');
+  bindCardTypeRoomSync('new-rfid-type', 'new-rfid-room');
 }
 
 function openEditCardDialog(card, triggerBtn) {
@@ -462,13 +567,6 @@ function openEditCardDialog(card, triggerBtn) {
   const currentRoomId = card.roomId ?? card.oda_id ?? '';
   const currentLabel = card.label ?? card.etiket ?? '';
   const currentActive = Boolean(card.isActive ?? card.aktif_mi ?? true);
-
-  const roomOptions = [{ value: '', label: 'Oda seçilmedi (Master için)' }];
-  for (const r of state.rooms) {
-    const rId = r.roomId ?? r.oda_id ?? r.id;
-    const rNo = r.roomNumber ?? r.oda_numarasi ?? String(rId);
-    roomOptions.push({ value: String(rId), label: `Oda ${rNo}` });
-  }
 
   openDialog({
     title: `Kart Düzenle — ${uid}`,
@@ -492,7 +590,7 @@ function openEditCardDialog(card, triggerBtn) {
         label: 'Bağlı Oda',
         type: 'select',
         value: currentRoomId ? String(currentRoomId) : '',
-        options: roomOptions,
+        options: buildRoomSelectOptions(true),
       },
       {
         id: 'edit-rfid-label',
@@ -517,6 +615,9 @@ function openEditCardDialog(card, triggerBtn) {
       const isActive = $('edit-rfid-active')?.checked ?? false;
 
       if (cardType === 'OdaKarti' && !roomRaw) {
+        const roomSelect = $('edit-rfid-room');
+        roomSelect?.setAttribute('aria-invalid', 'true');
+        roomSelect?.focus();
         throw new Error('Oda Kartı için bağlı oda seçilmelidir.');
       }
 
@@ -532,30 +633,52 @@ function openEditCardDialog(card, triggerBtn) {
     },
   });
 
-  // Master seçildiğinde dialog'daki oda seçimini devre dışı bırak.
-  const typeEl = $('edit-rfid-type');
-  const roomEl = $('edit-rfid-room');
-  const syncDialogRoom = () => {
-    if (!typeEl || !roomEl) return;
-    const isMaster = typeEl.value === 'Master';
-    roomEl.disabled = isMaster;
-    if (isMaster) roomEl.value = '';
-  };
-  syncDialogRoom();
-  typeEl?.addEventListener('change', syncDialogRoom);
+  bindCardTypeRoomSync('edit-rfid-type', 'edit-rfid-room');
+}
+
+function confirmDeleteCard(cardId, uid, triggerBtn) {
+  const openDialog = state.ctx?.openDialog;
+  if (!openDialog) return;
+  openDialog({
+    title: 'RFID Kartı Silme Onayı',
+    submitLabel: 'Sil',
+    submitVariant: 'danger',
+    notice: `${uid} kartını kalıcı olarak silmek istediğinize emin misiniz?`,
+    noticeTone: 'error',
+    fields: [],
+    trigger: triggerBtn,
+    onSubmit: async () => {
+      await state.ctx.apiRequest(`/rfid/cards/${cardId}`, { method: 'DELETE' });
+      state.ctx?.showStatus?.(`Kart silindi: ${uid}`, 'success');
+      await loadOverview({ silent: true });
+    },
+  });
 }
 
 function renderCards(cards) {
   const els = getEls();
-  if (els.cardsCount) els.cardsCount.textContent = String(cards.length);
-  if (!cards.length) {
-    return setTableState(els.cardsBody, 6, 'Henüz tanımlı RFID kartı yok.');
+  const visibleCards = state.cardFilter
+    ? cards.filter((c) => (c.cardType ?? c.kart_tipi) === state.cardFilter)
+    : cards;
+
+  if (els.cardsCount) {
+    els.cardsCount.textContent = state.cardFilter
+      ? `${visibleCards.length} / ${cards.length}`
+      : String(cards.length);
+  }
+  syncKpiFilterState();
+
+  if (!visibleCards.length) {
+    const emptyMsg = state.cardFilter
+      ? 'Seçilen kart tipinde kayıt bulunmuyor.'
+      : 'Henüz tanımlı RFID kartı yok.';
+    return setTableState(els.cardsBody, 6, emptyMsg);
   }
 
   const canDelete = Boolean(state.ctx?.isManager?.());
   els.cardsBody.textContent = '';
 
-  for (const card of cards) {
+  for (const card of visibleCards) {
     const cardId = card.id ?? card.kart_id;
     const uid = card.uid ?? card.kart_uid ?? '';
     const cardType = card.cardType ?? card.kart_tipi ?? 'OdaKarti';
@@ -572,9 +695,10 @@ function renderCards(cards) {
       ? badge('Aktif', 'success')
       : badge('Pasif', 'error');
 
-    const actionsWrap = el('div', 'row-actions');
-    actionsWrap.append(
-      actionBtn('Düzenle', 'secondary', (btn) => openEditCardDialog(card, btn)),
+    const buttons = [
+      actionBtn('Düzenle', 'secondary', (btn) => openEditCardDialog(card, btn), {
+        ariaLabel: `${uid} kartını düzenle`,
+      }),
       actionBtn(
         isActive ? 'Pasifleştir' : 'Aktifleştir',
         'secondary',
@@ -586,38 +710,31 @@ function renderCards(cards) {
           state.ctx?.showStatus?.(`${uid} kartı ${isActive ? 'pasifleştirildi' : 'aktifleştirildi'}.`, 'success');
           await loadOverview({ silent: true });
         }),
+        { ariaLabel: `${uid} kartını ${isActive ? 'pasifleştir' : 'aktifleştir'}` },
       ),
       actionBtn(
         'Test Okut',
         'secondary',
         (btn) => simulateScan({ uid, targetRoomId: roomId, btn }),
+        { ariaLabel: `${uid} kartını test okut` },
       ),
-    );
+    ];
 
     if (canDelete) {
-      actionsWrap.append(
-        actionBtn(
-          'Sil',
-          'danger',
-          async (btn) => {
-            if (!window.confirm(`${uid} kartını kalıcı olarak silmek istiyor musunuz?`)) return;
-            await runButtonAction(btn, async () => {
-              await state.ctx.apiRequest(`/rfid/cards/${cardId}`, { method: 'DELETE' });
-              state.ctx?.showStatus?.(`Kart silindi: ${uid}`, 'success');
-              await loadOverview({ silent: true });
-            });
-          },
-        ),
+      buttons.push(
+        actionBtn('Sil', 'danger', (btn) => confirmDeleteCard(cardId, uid, btn), {
+          ariaLabel: `${uid} kartını sil`,
+        }),
       );
     }
 
     els.cardsBody.append(row(
-      cell(el('span', 'rfid-uid', uid)),
+      cell(el('span', 'rfid-uid nowrap', uid)),
       cell(typeBadge),
-      cell(cardType === 'Master' ? 'Tüm Odalar' : (roomNumber ? `Oda ${roomNumber}` : '—'), 'num'),
+      cell(cardType === 'Master' ? 'Tüm Odalar' : (roomNumber ? `Oda ${roomNumber}` : '—'), 'num nowrap'),
       cell(label || '—'),
       cell(statusBadge),
-      cell(actionsWrap),
+      actionsCell(buttons),
     ));
   }
 }
@@ -641,9 +758,9 @@ function renderLogs(logs) {
     const detail = log.detail ?? log.detay ?? '—';
 
     els.logsBody.append(row(
-      cell(formatDateTime(scanTime), 'num'),
-      cell(el('span', 'rfid-uid', uid)),
-      cell(roomNumber ? `Oda ${roomNumber}` : '—', 'num'),
+      cell(formatDateTime(scanTime), 'num nowrap'),
+      cell(el('span', 'rfid-uid nowrap', uid)),
+      cell(roomNumber ? `Oda ${roomNumber}` : '—', 'num nowrap'),
       cell(actionLabel),
       cell(badge(resultLabel, resultTone)),
       cell(detail, 'rfid-detail-cell'),
@@ -676,7 +793,6 @@ async function loadOverview({ silent = false } = {}) {
     state.recentLogs = recentLogs;
 
     renderKpis(rooms, cards);
-    updateRoomOptions(rooms);
     renderRooms(rooms, cards);
     renderEnrollment(enrollment);
     renderCards(cards);
@@ -697,12 +813,43 @@ async function loadOverview({ silent = false } = {}) {
 function bindEvents() {
   if (state.initialized) return;
   const els = getEls();
-  if (!els.cardForm) return;
+  if (!els.tabPanel) return;
   state.initialized = true;
 
   els.btnRefresh?.addEventListener('click', () => loadOverview({ silent: false }));
+  els.btnCreate?.addEventListener('click', (e) => openCreateCardDialog(e.currentTarget, state.lastCapturedUid));
+  els.btnSaveCaptured?.addEventListener('click', (e) => openCreateCardDialog(e.currentTarget, state.lastCapturedUid));
 
-  els.cardTypeSelect?.addEventListener('change', syncRoomSelectDisabled);
+  els.roomsFilterClear?.addEventListener('click', () => {
+    state.roomFilter = '';
+    renderRooms(state.rooms, state.cards);
+  });
+  els.cardsFilterClear?.addEventListener('click', () => {
+    state.cardFilter = '';
+    renderCards(state.cards);
+  });
+
+  for (const btn of els.tabPanel.querySelectorAll('[data-rfid-room-filter]')) {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.rfidRoomFilter || '';
+      state.roomFilter = state.roomFilter === target ? '' : target;
+      renderRooms(state.rooms, state.cards);
+    });
+  }
+  for (const btn of els.tabPanel.querySelectorAll('[data-rfid-card-filter]')) {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.rfidCardFilter || '';
+      if (target === 'all') {
+        state.roomFilter = '';
+        state.cardFilter = '';
+        renderRooms(state.rooms, state.cards);
+        renderCards(state.cards);
+        return;
+      }
+      state.cardFilter = state.cardFilter === target ? '' : target;
+      renderCards(state.cards);
+    });
+  }
 
   els.btnToggleEnrollment?.addEventListener('click', async () => {
     const nextActive = !state.enrollmentActive;
@@ -724,56 +871,6 @@ function bindEvents() {
       await loadOverview({ silent: true });
     });
   });
-
-  els.cardForm.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    clearFormErrors();
-
-    const uid = normalizeUid(els.cardUidInput?.value);
-    const cardType = els.cardTypeSelect?.value || 'OdaKarti';
-    const roomRaw = els.cardRoomSelect?.value || '';
-    const label = String(els.cardLabelInput?.value || '').trim();
-    const isActive = Boolean(els.cardActiveInput?.checked);
-
-    let hasError = false;
-    if (!UID_PATTERN.test(uid)) {
-      if (els.cardUidError) {
-        els.cardUidError.textContent = 'Geçerli bir UID girin (örn. AC:9F:1A:06).';
-      }
-      els.cardUidInput?.focus();
-      hasError = true;
-    }
-
-    if (cardType === 'OdaKarti' && !roomRaw) {
-      if (els.cardRoomError) {
-        els.cardRoomError.textContent = 'Oda Kartı için bağlı oda seçilmelidir.';
-      }
-      if (!hasError) els.cardRoomSelect?.focus();
-      hasError = true;
-    }
-
-    if (hasError) return;
-
-    await runButtonAction(els.cardSubmitBtn, async () => {
-      await state.ctx.apiRequest('/rfid/cards', {
-        method: 'POST',
-        body: {
-          uid,
-          cardType,
-          roomId: cardType === 'Master' ? null : Number(roomRaw),
-          label: label || undefined,
-          isActive,
-        },
-      });
-      els.cardForm.reset();
-      if (els.cardActiveInput) els.cardActiveInput.checked = true;
-      syncRoomSelectDisabled();
-      state.lastCapturedUid = '';
-      state.lastCapturedAt = '';
-      state.ctx?.showStatus?.(`Yeni kart tanımlandı: ${uid}`, 'success');
-      await loadOverview({ silent: true });
-    });
-  });
 }
 
 function clearPanel() {
@@ -784,12 +881,11 @@ function clearPanel() {
   state.lastCapturedUid = '';
   state.lastCapturedAt = '';
   state.enrollmentActive = false;
-  window.clearTimeout(state.highlightTimer);
+  state.roomFilter = '';
+  state.cardFilter = '';
+  if (els.enrollmentBanner) els.enrollmentBanner.hidden = true;
   if (els.capturedBar) els.capturedBar.hidden = true;
-  if (els.cardForm) els.cardForm.reset();
-  if (els.cardActiveInput) els.cardActiveInput.checked = true;
-  clearFormErrors();
-  syncRoomSelectDisabled();
+  syncKpiFilterState();
 }
 
 export function activate(ctx) {
