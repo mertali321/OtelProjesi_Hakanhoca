@@ -69,22 +69,22 @@
           <span class="kpi-label">Toplam Oda</span>
           <strong class="kpi-value num" id="kpi-total-rooms">—</strong>
         </div>
-        <div class="kpi-card">
+        <button type="button" class="kpi-card kpi-filter" data-status-filter="Bos" aria-pressed="false" title="Oda panosunu Boş odalara göre süz">
           <span class="kpi-label">Boş</span>
           <strong class="kpi-value num" id="kpi-empty-rooms">—</strong>
-        </div>
-        <div class="kpi-card">
+        </button>
+        <button type="button" class="kpi-card kpi-filter" data-status-filter="Dolu" aria-pressed="false" title="Oda panosunu Dolu odalara göre süz">
           <span class="kpi-label">Dolu</span>
           <strong class="kpi-value num" id="kpi-occupied-rooms">—</strong>
-        </div>
-        <div class="kpi-card">
+        </button>
+        <button type="button" class="kpi-card kpi-filter" data-status-filter="Temizlikte" aria-pressed="false" title="Oda panosunu Temizlikte olan odalara göre süz">
           <span class="kpi-label">Temizlikte</span>
           <strong class="kpi-value num" id="kpi-cleaning-rooms">—</strong>
-        </div>
-        <div class="kpi-card">
+        </button>
+        <button type="button" class="kpi-card kpi-filter" data-status-filter="maintenance" aria-pressed="false" title="Oda panosunu Bakım ve Arızalı odalara göre süz">
           <span class="kpi-label">Bakım / Arızalı</span>
           <strong class="kpi-value num" id="kpi-maintenance-rooms">—</strong>
-        </div>
+        </button>
         <div class="kpi-card">
           <span class="kpi-label">Aktif Sezon Fiyatı</span>
           <strong class="kpi-value num" id="kpi-active-seasons">—</strong>
@@ -110,6 +110,7 @@
                 <option value="Bos">Boş</option>
                 <option value="Dolu">Dolu</option>
                 <option value="Temizlikte">Temizlikte</option>
+                <option value="maintenance">Bakım / Arızalı</option>
                 <option value="Tadilatta">Tadilatta</option>
                 <option value="Arizali">Arızalı</option>
               </select>
@@ -117,6 +118,8 @@
               <select id="filter-room-type">
                 <option value="">Tüm oda türleri</option>
               </select>
+              <span id="rack-filter-summary" class="badge badge-info num" aria-live="polite" hidden></span>
+              <button type="button" id="btn-clear-rack-filters" class="btn btn-secondary btn-sm" hidden>Filtreleri temizle</button>
             </div>
           </div>
 
@@ -166,6 +169,8 @@
               <select id="season-filter-room-type">
                 <option value="">Tüm oda türleri</option>
               </select>
+              <span id="season-filter-summary" class="badge badge-info num" aria-live="polite" hidden></span>
+              <button type="button" id="btn-clear-season-filter" class="btn btn-secondary btn-sm" hidden>Filtreyi temizle</button>
               <button type="button" id="btn-new-season-price" class="btn btn-primary btn-sm" hidden>Yeni Sezon Fiyatı Ekle</button>
             </div>
           </div>

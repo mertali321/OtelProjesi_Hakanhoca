@@ -169,7 +169,10 @@
               <h2>Şu An Seçilmiş / Ödeme Bekleyen Odalar</h2>
               <p class="muted">Müşteri sitesinde ödeme adımında bekleyen odalar ve 5 dakikalık kademeli bakan kişi kotaları.</p>
             </div>
-            <span class="badge badge-warning num" id="badge-active-holds-count">0</span>
+            <div class="card-header-meta">
+              <span class="muted num refresh-timestamp" id="active-holds-updated-at" aria-live="polite"></span>
+              <span class="badge badge-warning num" id="badge-active-holds-count">0</span>
+            </div>
           </div>
           <div class="table-scroll" role="region" aria-label="Şu an seçilmiş ve ödeme bekleyen odalar" tabindex="0">
             <table>
@@ -367,79 +370,42 @@
 
       <!-- 3. MİSAFİRLER -->
       <section id="tab-guests" class="tab-panel" aria-labelledby="guests-heading" hidden>
-        <div class="page-header">
-          <div>
-            <h1 id="guests-heading">Misafirler</h1>
-            <p class="muted">Ad, telefon, e-posta veya kimlik bilgisiyle misafir arayın ve yeni kayıt açın.</p>
-          </div>
+        <h1 id="guests-heading" class="sr-only">Misafirler</h1>
+        <div class="page-header page-header-left">
           <div class="page-actions">
             <form id="guest-search-form" class="inline-search" role="search">
               <label for="guest-search-input" class="sr-only">Misafir ara</label>
-              <input id="guest-search-input" type="search" maxlength="100" placeholder="Ad, soyad, telefon veya e-posta">
+              <input id="guest-search-input" type="search" maxlength="100" placeholder="Ad, soyad veya telefon">
               <button type="submit" class="btn btn-secondary">Ara</button>
             </form>
+            <button type="button" class="btn btn-secondary" id="btn-guest-blacklist">Kara Liste</button>
+            <button type="button" class="btn btn-primary" id="btn-guest-create">Misafir Ekle</button>
           </div>
         </div>
 
-        <div class="grid-aside">
-          <article class="card">
-            <div class="card-header">
-              <h2>Misafir Kayıtları</h2>
-              <span class="badge badge-info num" id="badge-guests-count">0</span>
-            </div>
-            <div class="table-scroll" role="region" aria-label="Misafir listesi" tabindex="0">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">ID</th>
-                    <th scope="col">Ad Soyad</th>
-                    <th scope="col">Telefon</th>
-                    <th scope="col">E-posta</th>
-                    <th scope="col">Uyruk</th>
-                    <th scope="col">Durum</th>
-                    <th scope="col">İşlem</th>
-                  </tr>
-                </thead>
-                <tbody id="guests-body">
-                  <tr><td colspan="7" class="table-state">Yükleniyor...</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </article>
-
-          <article class="card">
-            <div class="card-header">
-              <h2>Yeni Misafir Ekle</h2>
-            </div>
-            <form id="create-guest-form" class="form-stack" novalidate>
-              <div class="field">
-                <label for="guest-first-name">Ad</label>
-                <input id="guest-first-name" name="firstName" type="text" required maxlength="50">
-              </div>
-              <div class="field">
-                <label for="guest-last-name">Soyad</label>
-                <input id="guest-last-name" name="lastName" type="text" required maxlength="50">
-              </div>
-              <div class="field">
-                <label for="guest-phone">Telefon</label>
-                <input id="guest-phone" name="phone" type="tel" required minlength="5" maxlength="20" placeholder="05XX XXX XX XX">
-              </div>
-              <div class="field">
-                <label for="guest-email">E-posta (isteğe bağlı)</label>
-                <input id="guest-email" name="email" type="email" maxlength="100">
-              </div>
-              <div class="field">
-                <label for="guest-national-id">T.C. Kimlik No (isteğe bağlı)</label>
-                <input id="guest-national-id" name="nationalId" type="text" maxlength="11" inputmode="numeric" placeholder="11 haneli rakam">
-              </div>
-              <div class="field">
-                <label for="guest-nationality">Uyruk</label>
-                <input id="guest-nationality" name="nationality" type="text" maxlength="50" value="T.C.">
-              </div>
-              <button type="submit" class="btn btn-primary btn-block">Misafir kaydet</button>
-            </form>
-          </article>
-        </div>
+        <article class="card">
+          <div class="card-header">
+            <h2>Misafir Kayıtları</h2>
+            <span class="badge badge-info num" id="badge-guests-count">0</span>
+          </div>
+          <div class="table-scroll" role="region" aria-label="Misafir listesi" tabindex="0">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">ID</th>
+                  <th scope="col">Ad Soyad</th>
+                  <th scope="col">Telefon</th>
+                  <th scope="col">Uyruk</th>
+                  <th scope="col">Durum</th>
+                  <th scope="col">İşlem</th>
+                </tr>
+              </thead>
+              <tbody id="guests-body">
+                <tr><td colspan="6" class="table-state">Yükleniyor...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
       </section>
 
       <!-- 4. REZERVASYONLAR -->

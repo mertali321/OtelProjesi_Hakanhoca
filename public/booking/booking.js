@@ -9,13 +9,17 @@ const state = {
   user: null,
   session: 0,
   searchVersion: 0,
+  searchDirty: false,
   search: null,
-  showcaseRooms: [],
   rooms: [],
   selectedRoom: null,
   services: [],
   quantities: new Map(),
   hold: null,
+  history: [],
+  historyFilter: 'all',
+  pendingHoldAfterAuth: false,
+  accountTrigger: null,
   busy: new Set(),
   requests: new Set(),
 };
@@ -30,10 +34,142 @@ function element(tag, text, className) {
 }
 
 function notify(message, tone = 'info') {
+  const modal = byId('account-dialog');
+  const modalFeedback = byId('account-dialog-feedback');
+  const isError = tone === 'error';
+  if (modal?.open && modalFeedback && (isError || tone === 'warning')) {
+    modalFeedback.className = `notice ${tone}`;
+    modalFeedback.textContent = message;
+    modalFeedback.hidden = false;
+    return;
+  }
+
   const feedback = byId('feedback');
   feedback.className = `notice ${tone}`;
+  feedback.setAttribute('role', isError ? 'alert' : 'status');
+  feedback.setAttribute('aria-live', isError ? 'assertive' : 'polite');
   feedback.textContent = message;
   feedback.hidden = false;
+
+  if (isError || tone === 'warning') {
+    const headerHeight = document.querySelector('.site-header')?.getBoundingClientRect().height || 0;
+    const rect = feedback.getBoundingClientRect();
+    const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+    const inViewport = rect.top >= headerHeight && rect.bottom <= viewportHeight;
+    if (!inViewport) {
+      const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      feedback.scrollIntoView({
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+        block: 'nearest',
+      });
+    }
+  }
+}
+
+function clearNotice() {
+  const feedback = byId('feedback');
+  feedback.hidden = true;
+  feedback.textContent = '';
+  feedback.className = 'notice';
+  feedback.setAttribute('role', 'status');
+  feedback.setAttribute('aria-live', 'polite');
+
+  const modalFeedback = byId('account-dialog-feedback');
+  if (modalFeedback) {
+    modalFeedback.hidden = true;
+    modalFeedback.textContent = '';
+    modalFeedback.className = 'notice error';
+  }
+}
+
+function clearFieldInvalid(field) {
+  if (!field || !field.removeAttribute) return;
+  field.removeAttribute('aria-invalid');
+  const describedBy = field.getAttribute('aria-describedby');
+  if (!describedBy) return;
+  const remaining = describedBy.split(/\s+/).filter((id) => id && id !== 'feedback');
+  if (remaining.length) {
+    field.setAttribute('aria-describedby', remaining.join(' '));
+  } else {
+    field.removeAttribute('aria-describedby');
+  }
+}
+
+function clearFormInvalid(form) {
+  if (!form) return;
+  for (const field of form.elements) {
+    clearFieldInvalid(field);
+  }
+}
+
+function getFieldLabel(field) {
+  const ariaLabel = field.getAttribute('aria-label');
+  if (ariaLabel) return ariaLabel.trim();
+  const label = field.closest('label') || field.labels?.[0];
+  if (label) {
+    const firstText = [...label.childNodes]
+      .filter((node) => node.nodeType === Node.TEXT_NODE)
+      .map((node) => node.textContent.trim())
+      .find(Boolean);
+    if (firstText) return firstText;
+  }
+  return field.name || 'Alan';
+}
+
+function getFieldValidationMessage(field) {
+  const label = getFieldLabel(field);
+  const { validity } = field;
+  if (validity.valueMissing) return `Lütfen "${label}" alanını doldurun.`;
+  if (validity.typeMismatch) {
+    return field.type === 'email'
+      ? 'Lütfen geçerli bir e-posta adresi girin.'
+      : `Lütfen geçerli bir "${label}" girin.`;
+  }
+  if (validity.patternMismatch) {
+    return field.title ? `"${label}": ${field.title}` : `Lütfen "${label}" alanını geçerli biçimde girin.`;
+  }
+  if (validity.tooShort) return `Lütfen "${label}" alanına en az ${field.minLength} karakter girin.`;
+  if (validity.tooLong) return `Lütfen "${label}" alanına en fazla ${field.maxLength} karakter girin.`;
+  if (validity.rangeUnderflow) return `"${label}" en az ${field.min} olmalıdır.`;
+  if (validity.rangeOverflow) return `"${label}" en fazla ${field.max} olmalıdır.`;
+  if (validity.stepMismatch) return `"${label}" için tam sayı bir değer girin.`;
+  return field.validationMessage || `Lütfen "${label}" alanını kontrol edin.`;
+}
+
+function failFormField(field, message) {
+  notify(message, 'error');
+  if (!field) return false;
+  field.setAttribute('aria-invalid', 'true');
+  const existing = (field.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+  if (!existing.includes('feedback')) {
+    existing.push('feedback');
+    field.setAttribute('aria-describedby', existing.join(' '));
+  }
+  field.focus({ preventScroll: true });
+  return false;
+}
+
+function validateBookingForm(form) {
+  clearFormInvalid(form);
+  for (const field of form.elements) {
+    if (typeof field.checkValidity !== 'function' || field.disabled) continue;
+    if (!field.checkValidity()) {
+      return failFormField(field, getFieldValidationMessage(field));
+    }
+  }
+  return true;
+}
+
+function bindFormInvalidReset(form) {
+  if (!form) return;
+  const reset = (event) => {
+    const target = event.target;
+    if (target && typeof target.checkValidity === 'function' && target.hasAttribute('aria-invalid')) {
+      clearFieldInvalid(target);
+    }
+  };
+  form.addEventListener('input', reset);
+  form.addEventListener('change', reset);
 }
 
 function reportError(error) {
@@ -85,7 +221,10 @@ async function action(key, button, work) {
   if (state.busy.has(key)) return;
   const session = state.session;
   state.busy.add(key);
-  if (button) button.disabled = true;
+  if (button) {
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+  }
   renderButtons();
   try {
     await work();
@@ -95,7 +234,10 @@ async function action(key, button, work) {
     // Eski oturumun tamamlanan işi yeni oturumun düğmelerini değiştiremez.
     if (session === state.session) {
       state.busy.delete(key);
-      if (button) button.disabled = false;
+      if (button) {
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+      }
       renderButtons();
     }
   }
@@ -118,6 +260,9 @@ function details(rows) {
 }
 
 function renderButtons() {
+  const searchBusy = state.busy.has('search');
+  byId('search-button').disabled = searchBusy;
+  byId('refresh-search-button').disabled = searchBusy;
   byId('hold-button').disabled = !state.selectedRoom || !!state.hold || state.busy.has('hold');
   byId('submit-request-button').disabled = !state.hold || state.busy.has('hold');
   byId('abandon-button').disabled = !state.hold || state.busy.has('hold');
@@ -125,14 +270,50 @@ function renderButtons() {
   byId('register-button').disabled = state.busy.has('auth');
 }
 
+function openAccountDialog({ register = false, trigger = null, continueHold = false } = {}) {
+  const modal = byId('account-dialog');
+  if (!modal) return;
+  const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  state.accountTrigger = trigger || active;
+  state.pendingHoldAfterAuth = Boolean(continueHold);
+  setAuthMode(register);
+  const subtitle = byId('account-dialog-subtitle');
+  if (subtitle) {
+    subtitle.textContent = continueHold
+      ? 'Seçtiğiniz odayı ayırtmak ve talebinizi tamamlamak için giriş yapın veya hesap oluşturun.'
+      : 'Rezervasyon talebi göndermek ve geçmişinizi görmek için giriş yapın.';
+  }
+  if (!modal.open) modal.showModal();
+  const activeForm = byId(register ? 'register-form' : 'login-form');
+  activeForm?.querySelector('input')?.focus();
+}
+
+function closeAccountDialog({ restoreFocus = true } = {}) {
+  const modal = byId('account-dialog');
+  if (modal?.open) modal.close();
+  const modalFeedback = byId('account-dialog-feedback');
+  if (modalFeedback) {
+    modalFeedback.hidden = true;
+    modalFeedback.textContent = '';
+  }
+  const trigger = state.accountTrigger;
+  state.accountTrigger = null;
+  if (!restoreFocus) return;
+  if (trigger && trigger.isConnected && typeof trigger.focus === 'function') {
+    trigger.focus({ preventScroll: true });
+  }
+}
+
 function renderAccount() {
-  byId('account-forms').hidden = !!state.user;
-  byId('logout-button').hidden = !state.user;
-  byId('history-section').hidden = !state.user;
+  const loggedIn = !!state.user;
+  byId('open-account-button').hidden = loggedIn;
+  byId('account-status').hidden = !loggedIn;
+  byId('logout-button').hidden = !loggedIn;
+  byId('nav-history-link').hidden = !loggedIn;
+  byId('history-section').hidden = !loggedIn;
+  byId('summary-auth-hint').hidden = loggedIn;
   const username = state.user?.username || state.user?.firstName || 'Müşteri';
-  byId('account-status').textContent = state.user
-    ? `${username} olarak giriş yaptınız.`
-    : 'Rezervasyon işlemini tamamlamak ve rezervasyonlarınızı görmek için giriş yapın.';
+  byId('account-status').textContent = loggedIn ? `${username}` : '';
 }
 
 function releaseHoldOnLeave() {
@@ -142,6 +323,20 @@ function releaseHoldOnLeave() {
       headers: { Authorization: `Bearer ${state.token}` },
       keepalive: true,
     }).catch(() => {});
+  }
+}
+
+function setPasswordToggleState(button, input, visible) {
+  if (!button || !input) return;
+  input.type = visible ? 'text' : 'password';
+  button.textContent = visible ? 'Gizle' : 'Göster';
+  button.setAttribute('aria-pressed', String(visible));
+  button.setAttribute('aria-label', visible ? 'Parolayı gizle' : 'Parolayı göster');
+}
+
+function resetPasswordToggles(root = document) {
+  for (const button of root.querySelectorAll('[data-password-toggle]')) {
+    setPasswordToggleState(button, byId(button.dataset.passwordToggle), false);
   }
 }
 
@@ -155,15 +350,25 @@ function clearSession() {
   state.selectedRoom = null;
   state.quantities.clear();
   state.hold = null;
+  state.history = [];
+  state.historyFilter = 'all';
+  state.pendingHoldAfterAuth = false;
+  closeAccountDialog({ restoreFocus: false });
   for (const id of ['history', 'receipt-details', 'hold-details']) {
     byId(id).replaceChildren();
   }
+  byId('history-filters').hidden = true;
   byId('receipt-section').hidden = true;
   byId('services-section').hidden = true;
   byId('login-form').reset();
   byId('register-form').reset();
+  resetPasswordToggles(byId('account-forms'));
+  clearFormInvalid(byId('login-form'));
+  clearFormInvalid(byId('register-form'));
+  clearFormInvalid(byId('search-form'));
   byId('search-button').disabled = false;
   byId('refresh-history').disabled = false;
+  clearNotice();
 
   renderAccount();
   renderRooms();
@@ -176,6 +381,10 @@ function setAuthMode(register) {
   byId('register-form').hidden = !register;
   byId('show-login').setAttribute('aria-pressed', String(!register));
   byId('show-register').setAttribute('aria-pressed', String(register));
+  resetPasswordToggles(byId('account-forms'));
+  clearFormInvalid(byId('login-form'));
+  clearFormInvalid(byId('register-form'));
+  if (byId('feedback').classList.contains('error')) clearNotice();
 }
 
 // ============================================================================
@@ -212,105 +421,11 @@ function scrollToSearch() {
   byId('check-in').focus({ preventScroll: true });
 }
 
-function renderShowcaseRooms() {
-  const target = byId('showcase-rooms');
-  target.replaceChildren();
-  if (!state.showcaseRooms.length) {
-    target.append(element('p', 'Oda koleksiyonu şu anda yüklenemedi.', 'muted'));
-    return;
-  }
-
-  for (const room of state.showcaseRooms) {
-    const card = element('article', undefined, 'showcase-card');
-
-    const media = element('div', undefined, 'showcase-media');
-    const img = document.createElement('img');
-    img.src = roomImageForType(room.name);
-    img.alt = `${room.name} görseli`;
-    img.loading = 'lazy';
-    media.append(img);
-
-    const body = element('div', undefined, 'showcase-body');
-    if (room.campaignBadge) {
-      body.append(element('span', room.campaignBadge, 'campaign-badge'));
-    }
-
-    const titleRow = element('div', undefined, 'showcase-title-row');
-    const priceTag = element('span', `${money.format(Number(room.defaultPrice))} `, 'price-tag');
-    priceTag.append(element('small', '/ gece'));
-    titleRow.append(element('h3', room.name), priceTag);
-    body.append(titleRow);
-
-    if (room.description) {
-      body.append(element('p', room.description, 'muted'));
-    }
-
-    const specs = element('ul', undefined, 'spec-pills');
-    specs.setAttribute('aria-label', `${room.name} özellikleri`);
-    if (room.squareMeters != null) {
-      specs.append(element('li', `${room.squareMeters} m²`));
-    }
-    specs.append(
-      element('li', `${room.capacity} Misafir`),
-      element('li', `${room.bedCount} Yatak`),
-    );
-    body.append(specs);
-
-    if (Array.isArray(room.includedServices) && room.includedServices.length) {
-      const includedWrap = element('div', undefined, 'included-badges');
-      for (const svc of room.includedServices) {
-        includedWrap.append(element('span', `✓ ${svc.name} Ücretsiz`, 'included-badge'));
-      }
-      body.append(includedWrap);
-    }
-
-    const cta = element('button', 'Müsaitliği kontrol et', 'secondary showcase-cta');
-    cta.type = 'button';
-    cta.addEventListener('click', scrollToSearch);
-    body.append(cta);
-
-    card.append(media, body);
-    target.append(card);
-  }
-}
-
-function renderShowcaseServices() {
-  const target = byId('showcase-services');
-  target.replaceChildren();
-  if (!state.services.length) {
-    target.append(element('p', 'Hizmetler şu anda yüklenemedi.', 'muted'));
-    return;
-  }
-
-  for (const service of state.services) {
-    const card = element('article', undefined, 'showcase-card');
-
-    const media = element('div', undefined, 'showcase-media');
-    const img = document.createElement('img');
-    img.src = serviceImageForName(service.name, service.category);
-    img.alt = `${service.name} görseli`;
-    img.loading = 'lazy';
-    media.append(img);
-
-    const body = element('div', undefined, 'showcase-body');
-    if (service.category) {
-      body.append(element('span', service.category, 'service-category-badge'));
-    }
-    body.append(element('h3', service.name));
-    if (service.description) {
-      body.append(element('p', service.description, 'muted'));
-    }
-
-    const footer = element('div', undefined, 'showcase-service-footer');
-    footer.append(
-      element('span', 'Birim Ücret', 'muted'),
-      element('span', money.format(Number(service.unitPrice)), 'price-tag'),
-    );
-    body.append(footer);
-
-    card.append(media, body);
-    target.append(card);
-  }
+function scrollToSelection() {
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const heading = byId('selection-heading');
+  heading.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'start' });
+  heading.focus({ preventScroll: true });
 }
 
 // ============================================================================
@@ -328,11 +443,29 @@ function getIncludedServiceIds(room = state.selectedRoom) {
   return new Set((room?.includedServices || []).map((s) => s.id));
 }
 
+function getSelectedExtraServiceCount() {
+  const includedIds = getIncludedServiceIds();
+  let total = 0;
+  for (const service of state.services) {
+    if (!includedIds.has(service.id)) {
+      total += Math.max(0, Number(state.quantities.get(service.id)) || 0);
+    }
+  }
+  return total;
+}
+
+function syncResetServicesButton() {
+  const resetButton = byId('reset-services-button');
+  if (!resetButton) return;
+  resetButton.hidden = !state.selectedRoom || getSelectedExtraServiceCount() === 0;
+}
+
 function renderSelection() {
   const target = byId('selection');
   target.replaceChildren();
   byId('estimate').hidden = !state.selectedRoom;
   byId('estimate-note').hidden = !state.selectedRoom;
+  syncResetServicesButton();
   if (!state.selectedRoom || !state.search) {
     target.append(element('p', 'Devam etmek için uygun bir oda türü seçin.', 'muted'));
     renderButtons();
@@ -420,16 +553,29 @@ function renderRooms() {
     if (isAvailable) {
       const button = element('button', selected ? 'Seçildi' : 'Bu Oda Türünü Seç', 'secondary');
       button.type = 'button';
+      button.dataset.roomTypeId = String(room.id);
       button.setAttribute('aria-pressed', String(selected));
       button.setAttribute('aria-label', `${room.name} seç`);
       button.addEventListener('click', () => {
+        const shouldRestoreFocus = document.activeElement === button;
+        if (byId('feedback').classList.contains('error')) clearNotice();
         state.selectedRoom = room;
         renderRooms();
         renderServices();
         renderSelection();
         byId('services-section').hidden = !state.services.length;
+        if (shouldRestoreFocus) {
+          target.querySelector(`button[data-room-type-id="${room.id}"]`)?.focus({ preventScroll: true });
+        }
       });
       actions.append(button);
+      if (selected) {
+        const jumpButton = element('button', 'Seçiminizi inceleyin ↓', 'secondary mobile-selection-jump');
+        jumpButton.type = 'button';
+        jumpButton.setAttribute('aria-label', `${room.name} seçimi için özet bölümüne geç`);
+        jumpButton.addEventListener('click', scrollToSelection);
+        actions.append(jumpButton);
+      }
     } else {
       actions.append(element('span', 'Bu tarihlerde rezervasyon için uygun oda kalmamıştır', 'unavailable-badge'));
     }
@@ -443,6 +589,7 @@ function renderServices() {
   const target = byId('services');
   target.replaceChildren();
   const includedIds = getIncludedServiceIds();
+  syncResetServicesButton();
 
   const sortedServices = [...state.services].sort((a, b) => {
     const aInc = includedIds.has(a.id) ? 0 : 1;
@@ -480,40 +627,81 @@ function renderServices() {
       row.append(thumb, description, badge);
     } else {
       description.append(element('p', `${money.format(Number(service.unitPrice))} / adet`, 'muted'));
-      const label = element('label', 'Adet');
+      const currentQty = Math.min(100, Math.max(0, Number(state.quantities.get(service.id)) || 0));
+      const inputId = `service-qty-${service.id}`;
+      const qtyWrap = element('div', undefined, 'service-qty-wrap');
+      const label = element('label', 'Adet', 'service-qty-label');
+      label.htmlFor = inputId;
+
+      const stepper = element('div', undefined, 'service-stepper');
+      stepper.setAttribute('role', 'group');
+      stepper.setAttribute('aria-label', `${service.name} adet seçimi`);
+
+      const minusBtn = element('button', '−', 'stepper-btn');
+      minusBtn.type = 'button';
+      minusBtn.setAttribute('aria-label', `${service.name} adedini azalt`);
+
       const input = element('input');
+      input.id = inputId;
       input.type = 'number';
       input.min = '0';
       input.max = '100';
       input.step = '1';
-      input.value = String(state.quantities.get(service.id) || 0);
+      input.inputMode = 'numeric';
+      input.value = String(currentQty);
       input.setAttribute('aria-label', `${service.name} adedi`);
+
+      const plusBtn = element('button', '+', 'stepper-btn');
+      plusBtn.type = 'button';
+      plusBtn.setAttribute('aria-label', `${service.name} adedini artır`);
+
+      const syncStepButtons = (qty) => {
+        minusBtn.disabled = qty <= 0;
+        plusBtn.disabled = qty >= 100;
+      };
+      const applyQuantity = (qty) => {
+        input.value = String(qty);
+        input.setCustomValidity('');
+        clearFieldInvalid(input);
+        state.quantities.set(service.id, qty);
+        syncStepButtons(qty);
+        renderSelection();
+      };
+      const stepBy = (delta) => {
+        const parsed = Number(input.value);
+        const base = input.value !== '' && Number.isInteger(parsed)
+          ? Math.min(100, Math.max(0, parsed))
+          : (state.quantities.get(service.id) || 0);
+        applyQuantity(Math.min(100, Math.max(0, base + delta)));
+      };
+
+      syncStepButtons(currentQty);
+      minusBtn.addEventListener('click', () => stepBy(-1));
+      plusBtn.addEventListener('click', () => stepBy(1));
       input.addEventListener('input', () => {
         const quantity = Number(input.value);
         const valid = input.value !== '' && Number.isInteger(quantity) && quantity >= 0 && quantity <= 100;
         input.setCustomValidity(valid ? '' : '0 ile 100 arasında bir tam sayı girin.');
         if (valid) {
+          clearFieldInvalid(input);
           state.quantities.set(service.id, quantity);
+          syncStepButtons(quantity);
           renderSelection();
         }
       });
-      label.append(input);
-      row.append(thumb, description, label);
+
+      stepper.append(minusBtn, input, plusBtn);
+      qtyWrap.append(label, stepper);
+      row.append(thumb, description, qtyWrap);
     }
 
     target.append(row);
   }
 }
 
-async function loadShowcaseAndServices() {
-  const [roomTypesData, servicesData] = await Promise.all([
-    request('/booking/room-types', { authenticated: false }),
-    request('/booking/services', { authenticated: false }),
-  ]);
-  state.showcaseRooms = roomTypesData?.items || [];
+async function loadServices() {
+  const servicesData = await request('/booking/services', { authenticated: false });
   state.services = servicesData?.items || [];
-  renderShowcaseRooms();
-  renderShowcaseServices();
   renderServices();
   byId('services-section').hidden = !state.selectedRoom || !state.services.length;
 }
@@ -562,16 +750,32 @@ function renderHold() {
     byId('hold-details').append(details(rows));
 
     const viewers = Number(hold.activeViewers || 1);
+    const hasExclusiveWindow = Number(hold.exclusiveRemainingSeconds || 0) > 0;
     if (viewers > 1) {
-      viewerNotice.textContent = `Bu oda seçeneğine şu anda ${viewers} misafir bakıyor — talebi ilk onaylayan misafire ayrılır.`;
+      viewerNotice.className = 'notice warning';
+      viewerNotice.textContent = `Bu oda seçeneğini şu anda ${viewers} misafirimiz inceliyor — talebi ilk onaylayan misafirimize ayrılır.`;
       viewerNotice.hidden = false;
+      statusBadge.className = 'status-badge status-warning';
       statusBadge.textContent = 'Ortak Havuz — Ödeme Bekleniyor';
+    } else if (hasExclusiveWindow) {
+      viewerNotice.className = 'notice info';
+      viewerNotice.textContent = 'Bu oda seçeneği şu anda yalnızca sizin için ayrılmıştır — talebinizi göndererek rezervasyonunuzu tamamlayabilirsiniz.';
+      viewerNotice.hidden = false;
+      statusBadge.className = 'status-badge status-success';
+      statusBadge.textContent = 'Size Özel Ayrıldı — Ödeme Bekleniyor';
     } else {
-      viewerNotice.hidden = true;
+      viewerNotice.className = 'notice info';
+      viewerNotice.textContent = 'Oda seçiminiz talep gönderimi için hazır — talebinizi onayladığınızda resepsiyonumuza iletilir.';
+      viewerNotice.hidden = false;
+      statusBadge.className = 'status-badge status-warning';
       statusBadge.textContent = 'Ödeme Bekleniyor';
     }
   } else {
     viewerNotice.hidden = true;
+    viewerNotice.textContent = '';
+    viewerNotice.className = 'notice info';
+    statusBadge.className = 'status-badge status-warning';
+    statusBadge.textContent = 'Ödeme Bekleniyor';
   }
   renderButtons();
 }
@@ -632,12 +836,43 @@ function reservationDetails(reservation) {
   ]);
 }
 
-async function loadHistory() {
-  const data = await request('/booking/reservations');
+function syncHistoryFilterButtons() {
+  const filterBar = byId('history-filters');
+  filterBar.hidden = !state.history.length;
+  for (const button of filterBar.querySelectorAll('[data-history-filter]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.historyFilter === state.historyFilter));
+  }
+}
+
+function renderHistory() {
   const target = byId('history');
   target.replaceChildren();
-  const items = data?.items || [];
-  if (!items.length) target.append(element('p', 'Henüz bir rezervasyonunuz bulunmuyor.', 'muted'));
+  syncHistoryFilterButtons();
+
+  if (!state.history.length) {
+    target.append(element('p', 'Henüz bir rezervasyonunuz bulunmuyor.', 'muted'));
+    return;
+  }
+
+  const items = state.historyFilter === 'all'
+    ? state.history
+    : state.history.filter((reservation) => reservation.status === state.historyFilter);
+
+  if (!items.length) {
+    const empty = element('div', undefined, 'history-empty');
+    empty.append(element('p', 'Seçili durumda rezervasyonunuz bulunmuyor.', 'muted'));
+    const resetBtn = element('button', 'Tüm rezervasyonları göster', 'secondary');
+    resetBtn.type = 'button';
+    resetBtn.addEventListener('click', () => {
+      state.historyFilter = 'all';
+      renderHistory();
+      byId('history-filters').querySelector('[data-history-filter="all"]')?.focus({ preventScroll: true });
+    });
+    empty.append(resetBtn);
+    target.append(empty);
+    return;
+  }
+
   const statusLabels = {
     Onaylandi: 'Onaylandı',
     Beklemede: 'Personel onayı bekliyor',
@@ -662,37 +897,201 @@ async function loadHistory() {
     if (reservation.status === 'Beklemede') {
       const cancelButton = element('button', 'Talebi iptal et', 'secondary');
       cancelButton.type = 'button';
-      cancelButton.addEventListener('click', () =>
-        action(`history-cancel-${reservation.id}`, cancelButton, async () => {
-          await request(`/booking/reservations/${encodeURIComponent(reservation.id)}/cancel`, { method: 'POST' });
-          await loadHistory();
-          if (state.search) await performSearch(state.search);
-          notify('Rezervasyon talebiniz iptal edildi.', 'success');
+      cancelButton.setAttribute('aria-label', `${reservation.code} rezervasyon talebini iptal et`);
+
+      const confirmGroup = element('div', undefined, 'history-cancel-confirm');
+      confirmGroup.setAttribute('role', 'group');
+      confirmGroup.setAttribute('aria-label', `${reservation.code} iptal onayı`);
+      confirmGroup.hidden = true;
+
+      const confirmButton = element('button', 'İptali onayla', 'danger-button');
+      confirmButton.type = 'button';
+      confirmButton.setAttribute('aria-label', `${reservation.code} rezervasyon talebinin iptalini onayla`);
+
+      const keepButton = element('button', 'Vazgeç', 'secondary');
+      keepButton.type = 'button';
+      keepButton.setAttribute('aria-label', `${reservation.code} iptal işleminden vazgeç`);
+
+      const closeConfirm = ({ restoreFocus = false } = {}) => {
+        confirmGroup.hidden = true;
+        cancelButton.hidden = false;
+        if (restoreFocus) cancelButton.focus({ preventScroll: true });
+      };
+
+      cancelButton.addEventListener('click', () => {
+        cancelButton.hidden = true;
+        confirmGroup.hidden = false;
+        keepButton.focus({ preventScroll: true });
+      });
+
+      keepButton.addEventListener('click', () => closeConfirm({ restoreFocus: true }));
+      confirmGroup.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          closeConfirm({ restoreFocus: true });
+        }
+      });
+
+      confirmButton.addEventListener('click', () =>
+        action(`history-cancel-${reservation.id}`, confirmButton, async () => {
+          keepButton.disabled = true;
+          try {
+            await request(`/booking/reservations/${encodeURIComponent(reservation.id)}/cancel`, { method: 'POST' });
+            await loadHistory();
+            if (state.search) await performSearch(state.search);
+            notify('Rezervasyon talebiniz iptal edildi.', 'success');
+          } finally {
+            keepButton.disabled = false;
+          }
         }),
       );
-      side.append(cancelButton);
+
+      confirmGroup.append(confirmButton, keepButton);
+      side.append(cancelButton, confirmGroup);
     }
     article.append(content, side);
     target.append(article);
   }
 }
 
+async function loadHistory() {
+  const data = await request('/booking/reservations');
+  state.history = data?.items || [];
+  renderHistory();
+}
+
+function groupPhoneDigits(digits, pattern) {
+  const parts = [];
+  let index = 0;
+  for (const size of pattern) {
+    if (index >= digits.length) break;
+    parts.push(digits.slice(index, index + size));
+    index += size;
+  }
+  if (index < digits.length) parts.push(digits.slice(index));
+  return parts.join(' ');
+}
+
+function formatLocalPhone(raw, code = '+90') {
+  const trimmed = String(raw || '').trim();
+  if (!code) {
+    const hasPlus = trimmed.startsWith('+');
+    const digits = trimmed.replace(/\D/g, '').slice(0, hasPlus ? 15 : 16);
+    if (!digits) return hasPlus ? '+' : '';
+    const grouped = groupPhoneDigits(digits, [3, 3, 2, 2, 3]);
+    return `${hasPlus ? '+' : ''}${grouped}`.slice(0, 20);
+  }
+  let digits = trimmed.replace(/\D/g, '');
+  if (code === '+90') {
+    if (digits.startsWith('0')) digits = digits.slice(1);
+    digits = digits.slice(0, 10);
+    return groupPhoneDigits(digits, [3, 3, 2, 2]);
+  }
+  const maxTotalDigits = Math.max(4, Math.min(13, 20 - code.length - 4));
+  digits = digits.slice(0, maxTotalDigits);
+  return groupPhoneDigits(digits, [3, 3, 4]).slice(0, 20 - code.length - 1).trimEnd();
+}
+
+function composePhoneValue(code, localRaw) {
+  const cleanCode = String(code || '').trim();
+  const formattedLocal = formatLocalPhone(localRaw, cleanCode);
+  if (!formattedLocal) return '';
+  return cleanCode ? `${cleanCode} ${formattedLocal}` : formattedLocal;
+}
+
+function bindRegisterPhoneFormatting() {
+  const codeSelect = byId('register-phone-code');
+  const phoneInput = byId('register-phone');
+  if (!codeSelect || !phoneInput) return;
+  const apply = ({ preserveCursor = false } = {}) => {
+    const code = codeSelect.value;
+    phoneInput.placeholder = code === '+90' ? '5XX XXX XX XX' : (code ? 'Numarayı girin' : '+Ülke kodu ve numara');
+    const raw = phoneInput.value;
+    const digitsBefore = preserveCursor
+      ? raw.slice(0, phoneInput.selectionStart ?? raw.length).replace(/\D/g, '').length
+      : null;
+    const formatted = formatLocalPhone(raw, code);
+    if (phoneInput.value !== formatted) phoneInput.value = formatted;
+    if (preserveCursor && digitsBefore !== null && document.activeElement === phoneInput) {
+      let seen = 0;
+      let nextPos = formatted.length;
+      for (let i = 0; i < formatted.length; i += 1) {
+        if (/\d/.test(formatted[i])) seen += 1;
+        if (seen >= digitsBefore) {
+          nextPos = i + 1;
+          break;
+        }
+      }
+      if (digitsBefore === 0) nextPos = formatted.startsWith('+') ? 1 : 0;
+      phoneInput.setSelectionRange(nextPos, nextPos);
+    }
+  };
+  phoneInput.addEventListener('input', () => apply({ preserveCursor: true }));
+  codeSelect.addEventListener('change', () => apply({ preserveCursor: false }));
+  apply({ preserveCursor: false });
+}
+
 async function authenticate(form, registration) {
   const body = Object.fromEntries(new FormData(form));
   for (const key of Object.keys(body)) if (key !== 'password') body[key] = body[key].trim();
+  if (registration) {
+    body.phone = composePhoneValue(body.phoneCode, body.phone);
+    delete body.phoneCode;
+    if (body.phone.length < 5 || body.phone.length > 20) {
+      failFormField(byId('register-phone'), 'Telefon numarası alan koduyla birlikte 5 ile 20 karakter arasında olmalıdır.');
+      return;
+    }
+  }
   const data = await request(registration ? '/customer-auth/register' : '/customer-auth/login', {
     method: 'POST',
     body,
     authenticated: false,
   });
   form.reset();
+  resetPasswordToggles(form);
+  clearFormInvalid(form);
   // Müşteri tokenı bu sayfanın belleğinde tutulur.
   state.token = data.token;
   state.user = data.user;
 
+  const shouldStartHold = state.pendingHoldAfterAuth;
+  state.pendingHoldAfterAuth = false;
   renderAccount();
+  closeAccountDialog({ restoreFocus: false });
   notify('Giriş yapıldı. Seçiminizle devam edebilirsiniz.', 'success');
   await Promise.all([refreshHold(), loadHistory()]);
+  if (shouldStartHold && state.selectedRoom && state.search && !state.hold) {
+    startHold();
+  }
+}
+
+function readSearchFormValues() {
+  const formData = new FormData(byId('search-form'));
+  return {
+    checkIn: String(formData.get('checkIn') || ''),
+    checkOut: String(formData.get('checkOut') || ''),
+    adults: Number(formData.get('adults')),
+    children: Number(formData.get('children')),
+  };
+}
+
+function setSearchStale(stale) {
+  state.searchDirty = stale;
+  byId('search-stale-hint').hidden = !stale;
+}
+
+function syncSearchStaleState() {
+  if (!state.search) {
+    setSearchStale(false);
+    return;
+  }
+  const current = readSearchFormValues();
+  const changed =
+    current.checkIn !== state.search.checkIn ||
+    current.checkOut !== state.search.checkOut ||
+    current.adults !== state.search.adults ||
+    current.children !== state.search.children;
+  setSearchStale(changed);
 }
 
 function invalidateSearch() {
@@ -700,6 +1099,7 @@ function invalidateSearch() {
   state.rooms = [];
   state.search = null;
   state.selectedRoom = null;
+  setSearchStale(false);
   byId('rooms').replaceChildren();
   byId('services-section').hidden = true;
   byId('search-summary').textContent = 'Tarih ve kişi seçiminizle yeniden arama yapın.';
@@ -707,51 +1107,70 @@ function invalidateSearch() {
 }
 
 async function performSearch(search) {
-  invalidateSearch();
-  const searchVersion = state.searchVersion;
+  const searchVersion = ++state.searchVersion;
   byId('search-summary').textContent = 'Uygun oda seçenekleri aranıyor…';
   const data = await request(`/booking/room-types?${new URLSearchParams(search)}`, { authenticated: false });
   if (searchVersion !== state.searchVersion) return;
   state.search = search;
   state.rooms = data?.items || [];
+  state.selectedRoom = null;
+  byId('services-section').hidden = true;
+  syncSearchStaleState();
   const hasAvailable = state.rooms.some((r) => r.available !== false);
+  const nights = nightCount(search);
+  const guestLabel = search.children > 0
+    ? `${search.adults} yetişkin, ${search.children} çocuk`
+    : `${search.adults} yetişkin`;
+  const rangeLabel = `${formatDate(search.checkIn)} – ${formatDate(search.checkOut)} (${nights} gece, ${guestLabel})`;
   byId('search-summary').textContent = hasAvailable
-    ? 'Seçtiğiniz tarihler için oda seçeneklerimiz aşağıda listelenmiştir.'
-    : 'Bu tarihlerde rezervasyon için uygun oda kalmamıştır.';
+    ? `${rangeLabel} için oda seçeneklerimiz aşağıda listelenmiştir.`
+    : `${rangeLabel} tarihlerinde rezervasyon için uygun oda kalmamıştır.`;
   renderRooms();
-  if (!state.services.length) await loadShowcaseAndServices();
+  renderSelection();
+  if (!state.services.length) await loadServices();
 }
 
-byId('search-form').addEventListener('input', invalidateSearch);
+function submitSearch(triggerButton = byId('search-button')) {
+  const form = byId('search-form');
+  if (!validateBookingForm(form)) return;
+  const search = readSearchFormValues();
+  if (search.checkOut <= search.checkIn) {
+    failFormField(byId('check-out'), 'Çıkış tarihi giriş tarihinden sonra olmalıdır.');
+    return;
+  }
+  clearNotice();
+  const refreshedFromHint = triggerButton === byId('refresh-search-button');
+  action('search', triggerButton, async () => {
+    await performSearch(search);
+    if (refreshedFromHint) byId('search-summary').focus({ preventScroll: true });
+  });
+}
+
+byId('search-form').addEventListener('input', syncSearchStaleState);
+bindFormInvalidReset(byId('search-form'));
 byId('search-form').addEventListener('submit', (event) => {
   event.preventDefault();
-  const form = event.currentTarget;
-  if (!form.reportValidity()) return;
-  const formData = new FormData(form);
-  const search = {
-    checkIn: formData.get('checkIn'),
-    checkOut: formData.get('checkOut'),
-    adults: Number(formData.get('adults')),
-    children: Number(formData.get('children')),
-  };
-  if (search.checkOut <= search.checkIn) {
-    notify('Çıkış tarihi giriş tarihinden sonra olmalıdır.', 'error');
-    byId('check-out').focus();
-    return;
-  }
-  action('search', byId('search-button'), () => performSearch(search));
+  submitSearch(byId('search-button'));
 });
+byId('refresh-search-button').addEventListener('click', () => submitSearch(byId('refresh-search-button')));
 
-byId('hold-button').addEventListener('click', () => {
+function startHold() {
   if (!state.selectedRoom || !state.search || state.hold) return;
-  if (!state.user) {
-    notify('Rezervasyon talebi göndermek için müşteri hesabınızla giriş yapın.');
-    setAuthMode(false);
-    byId('account-heading').scrollIntoView({ block: 'center' });
-    byId('login-form').querySelector('input').focus();
+  if (state.searchDirty) {
+    notify('Tarih veya kişi sayısını değiştirdiniz. Devam etmeden önce güncel müsaitlik için yeniden arama yapın.', 'warning');
+    scrollToSearch();
     return;
   }
-  for (const input of byId('services').querySelectorAll('input')) if (!input.reportValidity()) return;
+  if (!state.user) {
+    openAccountDialog({ register: false, trigger: byId('hold-button'), continueHold: true });
+    return;
+  }
+  for (const input of byId('services').querySelectorAll('input')) {
+    if (!input.checkValidity()) {
+      failFormField(input, `${getFieldLabel(input)} için 0 ile 100 arasında bir tam sayı girin.`);
+      return;
+    }
+  }
   const includedIds = getIncludedServiceIds();
   const payload = {
     roomTypeId: state.selectedRoom.id,
@@ -780,7 +1199,9 @@ byId('hold-button').addEventListener('click', () => {
       throw error;
     }
   });
-});
+}
+
+byId('hold-button').addEventListener('click', startHold);
 
 // ============================================================================
 // Talep gönderme ve seçimi bırakma
@@ -836,20 +1257,74 @@ for (const [id, registration] of [
   ['login-form', false],
   ['register-form', true],
 ]) {
-  byId(id).addEventListener('submit', (event) => {
+  const form = byId(id);
+  bindFormInvalidReset(form);
+  form.addEventListener('submit', (event) => {
     event.preventDefault();
-    const form = event.currentTarget;
-    if (form.reportValidity()) action('auth', form.querySelector('button'), () => authenticate(form, registration));
+    const currentForm = event.currentTarget;
+    if (validateBookingForm(currentForm)) {
+      action('auth', currentForm.querySelector('button[type="submit"]'), () => authenticate(currentForm, registration));
+    }
   });
 }
+byId('open-account-button').addEventListener('click', (e) => {
+  openAccountDialog({ register: false, trigger: e.currentTarget, continueHold: false });
+});
+byId('summary-login-link').addEventListener('click', (e) => {
+  openAccountDialog({ register: false, trigger: e.currentTarget, continueHold: false });
+});
+byId('close-account-dialog').addEventListener('click', () => {
+  state.pendingHoldAfterAuth = false;
+  closeAccountDialog({ restoreFocus: true });
+});
+byId('account-dialog').addEventListener('cancel', (event) => {
+  event.preventDefault();
+  state.pendingHoldAfterAuth = false;
+  closeAccountDialog({ restoreFocus: true });
+});
+byId('account-dialog').addEventListener('click', (event) => {
+  const modal = byId('account-dialog');
+  if (event.target !== modal || event.detail === 0) return;
+  const rect = modal.getBoundingClientRect();
+  const inside =
+    event.clientX >= rect.left &&
+    event.clientX <= rect.right &&
+    event.clientY >= rect.top &&
+    event.clientY <= rect.bottom;
+  if (!inside) {
+    state.pendingHoldAfterAuth = false;
+    closeAccountDialog({ restoreFocus: true });
+  }
+});
 byId('show-login').addEventListener('click', () => setAuthMode(false));
 byId('show-register').addEventListener('click', () => setAuthMode(true));
+bindRegisterPhoneFormatting();
+for (const button of document.querySelectorAll('[data-password-toggle]')) {
+  button.addEventListener('click', () => {
+    const input = byId(button.dataset.passwordToggle);
+    const nextVisible = input?.type === 'password';
+    setPasswordToggleState(button, input, nextVisible);
+  });
+}
+for (const button of byId('history-filters').querySelectorAll('[data-history-filter]')) {
+  button.addEventListener('click', () => {
+    state.historyFilter = button.dataset.historyFilter || 'all';
+    renderHistory();
+  });
+}
 byId('logout-button').addEventListener('click', () => {
   releaseHoldOnLeave();
   clearSession();
   notify('Çıkış yaptınız.');
 });
 byId('refresh-history').addEventListener('click', () => action('history', byId('refresh-history'), loadHistory));
+byId('reset-services-button').addEventListener('click', () => {
+  state.quantities.clear();
+  if (byId('feedback').classList.contains('error')) clearNotice();
+  renderServices();
+  renderSelection();
+  byId('services-heading').focus({ preventScroll: true });
+});
 
 function localDate(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -870,13 +1345,20 @@ const defaultCheckOut = localDate(today);
 byId('check-out').min = defaultCheckOut;
 byId('check-out').value = defaultCheckOut;
 
-byId('check-in').addEventListener('change', () => {
+function syncCheckOutMin() {
   const nextDate = new Date(`${byId('check-in').value}T12:00:00`);
   if (Number.isNaN(nextDate.getTime())) return;
   nextDate.setDate(nextDate.getDate() + 1);
   byId('check-out').min = localDate(nextDate);
-  if (byId('check-out').value <= byId('check-in').value) byId('check-out').value = localDate(nextDate);
-});
+  if (!byId('check-out').value || byId('check-out').value <= byId('check-in').value) {
+    byId('check-out').value = localDate(nextDate);
+  }
+  clearFieldInvalid(byId('check-out'));
+  syncSearchStaleState();
+}
+
+byId('check-in').addEventListener('change', syncCheckOutMin);
+byId('check-in').addEventListener('input', syncCheckOutMin);
 
 renderAccount();
 renderSelection();
@@ -884,13 +1366,14 @@ setInterval(sendHeartbeat, 20000);
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && state.hold) sendHeartbeat();
 });
-window.addEventListener('pagehide', () => {
+window.addEventListener('pagehide', (event) => {
+  if (event.persisted) return;
   releaseHoldOnLeave();
   clearSession();
 });
 
-// İlk açılışta vitrini ve varsayılan tarihlerle oda seçeneklerini yükle
+// İlk açılışta ek hizmet kataloğunu ve varsayılan tarihlerle oda seçeneklerini yükle
 Promise.all([
-  loadShowcaseAndServices().catch(reportError),
+  loadServices().catch(reportError),
   performSearch({ checkIn: defaultCheckIn, checkOut: defaultCheckOut, adults: 1, children: 0 }).catch(reportError),
 ]);

@@ -41,6 +41,7 @@ html,
 body {
   margin: 0;
   padding: 0;
+  overflow-x: clip;
   background-color: var(--color-canvas);
   color: var(--color-text);
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -285,6 +286,10 @@ p {
   gap: var(--space-md);
 }
 
+.page-header-left {
+  justify-content: flex-start;
+}
+
 .page-actions {
   display: flex;
   flex-wrap: wrap;
@@ -331,13 +336,6 @@ p {
   gap: var(--space-lg);
 }
 
-.grid-aside {
-  display: grid;
-  grid-template-columns: minmax(0, 1.8fr) minmax(280px, 1fr);
-  gap: var(--space-lg);
-  align-items: start;
-}
-
 /* Cards */
 .card {
   background: var(--color-surface);
@@ -363,6 +361,23 @@ p {
   gap: var(--space-sm);
 }
 
+.card-header > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.card-header-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.refresh-timestamp {
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
 /* Buttons */
 .btn {
   appearance: none;
@@ -384,6 +399,12 @@ p {
 .btn:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+.btn[aria-busy="true"],
+.btn[aria-busy="true"]:disabled,
+form[aria-busy="true"] {
+  cursor: progress;
 }
 
 .btn-primary {
@@ -425,10 +446,19 @@ p {
 }
 
 .row-actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: inline-flex;
+  flex-wrap: nowrap;
   gap: 6px;
   align-items: center;
+}
+
+.actions-cell {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.nowrap {
+  white-space: nowrap;
 }
 
 /* Badges */
@@ -455,6 +485,15 @@ p {
 .badge-error {
   color: var(--badge-error-text);
   background: var(--badge-error-bg);
+}
+
+.badge-blacklist {
+  border: 1px solid #E4B7BE;
+  font-weight: 700;
+}
+
+.badge-blacklist[title] {
+  cursor: help;
 }
 
 .badge-info {
@@ -683,6 +722,23 @@ select.inline-select {
   width: 96px;
 }
 
+.phone-input-group {
+  display: grid;
+  grid-template-columns: minmax(116px, auto) minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+
+.phone-code-select {
+  width: auto;
+  min-width: 116px;
+}
+
+.phone-number-input {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
 .inline-filters,
 .inline-search {
   display: flex;
@@ -703,10 +759,25 @@ select.inline-select {
   min-height: 1.1em;
 }
 
+input[aria-invalid="true"],
+select[aria-invalid="true"],
+textarea[aria-invalid="true"] {
+  border-color: var(--badge-error-text);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--badge-error-text) 16%, transparent);
+}
+
+input[aria-invalid="true"]:focus-visible,
+select[aria-invalid="true"]:focus-visible,
+textarea[aria-invalid="true"]:focus-visible {
+  outline-color: var(--badge-error-text);
+}
+
 /* Tables */
 .table-scroll {
   width: 100%;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   border: 1px solid var(--color-divider);
   border-radius: var(--radius-sm);
 }
@@ -878,8 +949,7 @@ tbody tr:focus-within {
 
 /* Responsive */
 @media (max-width: 960px) {
-  .grid-two,
-  .grid-aside {
+  .grid-two {
     grid-template-columns: 1fr;
   }
 }
@@ -915,6 +985,15 @@ tbody tr:focus-within {
   .session-bar {
     width: 100%;
     flex-wrap: wrap;
+  }
+
+  .card-header {
+    align-items: flex-start;
+  }
+
+  .page-actions .btn,
+  .session-bar .btn {
+    flex: 0 1 auto;
   }
 
   .nav-tab,
