@@ -30,6 +30,9 @@ case "${DB_SEED_DEMO:-0}" in
     1|true) run_sql < /opt/otel/sql/11_demo_catalog.sql ;;
 esac
 
+# RFID tabloları ve oda tohumlaması, demo odalar (201/202 dahil) hazır olduktan sonra uygulanır.
+run_sql < /opt/otel/sql/13_rfid_kart_ve_oda_doluluk.sql
+
 # Only a simple application-account name is accepted for SQL identifier safety.
 case "$MYSQL_USER" in
     ''|*[!a-zA-Z0-9_]*) printf 'MYSQL_USER must contain only letters, digits and underscores.\n' >&2; exit 1 ;;
@@ -58,6 +61,10 @@ GRANT INSERT (misafir_id, kullanici_adi, sifre_hash, rol) ON OtelYonetimDB.Kulla
 GRANT INSERT ON OtelYonetimDB.RezervasyonTutma TO '$MYSQL_USER'@'%';
 GRANT UPDATE (rezervasyon_id, birakilma_zamani, son_gorulme_zamani) ON OtelYonetimDB.RezervasyonTutma TO '$MYSQL_USER'@'%';
 GRANT INSERT ON OtelYonetimDB.RezervasyonTutmaHizmeti TO '$MYSQL_USER'@'%';
+GRANT INSERT, UPDATE, DELETE ON OtelYonetimDB.RfidKart TO '$MYSQL_USER'@'%';
+GRANT INSERT, UPDATE, DELETE ON OtelYonetimDB.OdaRfidDurum TO '$MYSQL_USER'@'%';
+GRANT INSERT ON OtelYonetimDB.RfidErisimLog TO '$MYSQL_USER'@'%';
+GRANT INSERT, UPDATE ON OtelYonetimDB.RfidAyar TO '$MYSQL_USER'@'%';
 GRANT EXECUTE ON FUNCTION OtelYonetimDB.fn_oda_tutari TO '$MYSQL_USER'@'%';
 GRANT EXECUTE ON PROCEDURE OtelYonetimDB.sp_musait_odalar TO '$MYSQL_USER'@'%';
 GRANT EXECUTE ON PROCEDURE OtelYonetimDB.sp_konaklama_hesapla TO '$MYSQL_USER'@'%';

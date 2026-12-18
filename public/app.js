@@ -41,7 +41,7 @@ const els = {
   globalStatus: $('global-status'), mainContent: $('main-content'),
   tabPanels: {
     overview: $('tab-overview'), rooms: $('tab-rooms'), guests: $('tab-guests'),
-    reservations: $('tab-reservations'), stays: $('tab-stays'), reports: $('tab-reports'),
+    reservations: $('tab-reservations'), stays: $('tab-stays'), rfid: $('tab-rfid'), reports: $('tab-reports'),
   },
   overviewDateLabel: $('overview-date-label'),
   kpiTotalRooms: $('kpi-total-rooms'), kpiEmptyRooms: $('kpi-empty-rooms'),
@@ -265,12 +265,15 @@ function switchTab(tabName) {
   }
   for (const [key, panel] of Object.entries(els.tabPanels)) panel.hidden = key !== tabName;
 
+  if (tabName !== 'rfid') window.OtelRfidPanel?.deactivate?.();
+
   const loaders = {
     overview: loadOverview,
     rooms: loadRoomsAndTypes,
     guests: () => loadGuests(els.guestSearchInput.value.trim()),
     reservations: loadReservationsTab,
     stays: loadStaysTab,
+    rfid: () => window.OtelRfidPanel?.activate?.({ apiRequest, showStatus, handleError, isManager, openDialog }),
     reports: loadReportsTab,
   };
   loaders[tabName]?.();
@@ -305,6 +308,7 @@ function handleLogout(reason = '') {
   document.querySelectorAll('.kpi-value').forEach((kpi) => { kpi.textContent = '—'; });
   document.querySelectorAll('.card-header .badge').forEach((b) => { b.textContent = '0'; });
   clearStatus();
+  window.OtelRfidPanel?.deactivate?.({ clear: true });
   closeDialog();
   showLoginView(reason);
 }

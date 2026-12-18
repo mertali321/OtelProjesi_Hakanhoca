@@ -56,6 +56,7 @@
           <button type="button" class="nav-tab" data-tab="guests">Misafirler</button>
           <button type="button" class="nav-tab" data-tab="reservations">Rezervasyonlar</button>
           <button type="button" class="nav-tab" data-tab="stays">Konaklama &amp; Ödeme</button>
+          <button type="button" class="nav-tab" data-tab="rfid" id="nav-rfid">RFID &amp; Oda Takip</button>
           <button type="button" class="nav-tab" data-tab="reports" id="nav-reports" hidden>Raporlar &amp; Geçmiş</button>
         </nav>
 
@@ -645,6 +646,184 @@
         </article>
       </section>
 
+      <!-- 5b. RFID & ODA TAKİP -->
+      <section id="tab-rfid" class="tab-panel" aria-labelledby="rfid-heading" hidden>
+        <div class="page-header">
+          <div>
+            <h1 id="rfid-heading">RFID &amp; Oda Takip</h1>
+            <p class="muted">Canlı oda varlık durumu, STM32 kart tanımlama modu, kart yönetimi ve erişim geçmişi.</p>
+          </div>
+          <div class="page-actions">
+            <span id="rfid-poll-badge" class="badge badge-neutral">Canlı izleme kapalı</span>
+            <button type="button" class="btn btn-secondary" id="btn-refresh-rfid">Yenile</button>
+          </div>
+        </div>
+
+        <div class="kpi-strip" role="region" aria-label="RFID ve oda varlık özet sayıları" tabindex="0">
+          <div class="kpi-card">
+            <span class="kpi-label">Odada Olanlar</span>
+            <strong class="kpi-value num" id="rfid-kpi-inside">—</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Dışarıda Olanlar</span>
+            <strong class="kpi-value num" id="rfid-kpi-outside">—</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Henüz Girmeyenler</span>
+            <strong class="kpi-value num" id="rfid-kpi-pending">—</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Tanımlı Kart</span>
+            <strong class="kpi-value num" id="rfid-kpi-cards">—</strong>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Master Kart</span>
+            <strong class="kpi-value num" id="rfid-kpi-masters">—</strong>
+          </div>
+        </div>
+
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>Canlı Oda Varlık Tablosu</h2>
+              <p class="muted">Aktif konaklaması bulunan odaların kart tabanlı anlık giriş/çıkış durumu.</p>
+            </div>
+            <span class="badge badge-info num" id="rfid-rooms-count">0</span>
+          </div>
+          <div class="table-scroll" role="region" aria-label="Canlı oda varlık tablosu" tabindex="0">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Oda No</th>
+                  <th scope="col">Oda Durumu</th>
+                  <th scope="col">Aktif Misafir &amp; Çıkış Tarihi</th>
+                  <th scope="col">Varlık Durumu</th>
+                  <th scope="col">Atalı Kart UID</th>
+                  <th scope="col">Son Okutma</th>
+                  <th scope="col">İşlem</th>
+                </tr>
+              </thead>
+              <tbody id="rfid-rooms-body">
+                <tr><td colspan="7" class="table-state">Yükleniyor...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="card card-highlight">
+          <div class="card-header">
+            <div>
+              <h2>Kart Tanımlama (Enrollment) Modu</h2>
+              <p class="muted">Mod açıkken okuyucuya okutulan kayıtsız kart otomatik olarak aşağıdaki forma aktarılır.</p>
+            </div>
+          </div>
+
+          <div id="rfid-enrollment-banner" class="rfid-enrollment-banner" role="status" aria-live="polite">
+            <div class="rfid-enrollment-info">
+              <div class="rfid-enrollment-title">
+                <strong>Tanımlama Modu:</strong>
+                <span id="rfid-enrollment-status" class="badge badge-neutral">Kapalı</span>
+              </div>
+              <p id="rfid-enrollment-hint" class="muted">Yeni kart eklemek için modu başlatın veya kart UID değerini elle girin.</p>
+            </div>
+            <button type="button" class="btn btn-primary" id="btn-toggle-enrollment">Kart Tanımlama Modunu Başlat</button>
+          </div>
+
+          <div id="rfid-captured-bar" class="rfid-captured-bar" role="status" aria-live="polite" hidden>
+            <strong>Yeni kart yakalandı:</strong>
+            <span id="rfid-captured-uid" class="rfid-uid">—</span>
+            <span id="rfid-captured-time" class="rfid-guest-sub"></span>
+          </div>
+
+          <form id="rfid-card-form" class="form-grid" novalidate>
+            <div class="field">
+              <label for="rfid-card-uid">Kart UID</label>
+              <input id="rfid-card-uid" name="uid" type="text" required maxlength="50" autocomplete="off" placeholder="Örn. AC:9F:1A:06" class="rfid-uid">
+              <span class="field-error" id="rfid-card-uid-error" aria-live="polite"></span>
+            </div>
+            <div class="field">
+              <label for="rfid-card-type">Kart Tipi</label>
+              <select id="rfid-card-type" name="cardType">
+                <option value="OdaKarti">Oda Kartı</option>
+                <option value="Master">Master Kart</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="rfid-card-room">Bağlı Oda</label>
+              <select id="rfid-card-room" name="roomId">
+                <option value="">Oda seçin...</option>
+              </select>
+              <span class="field-error" id="rfid-card-room-error" aria-live="polite"></span>
+            </div>
+            <div class="field">
+              <label for="rfid-card-label">Etiket (isteğe bağlı)</label>
+              <input id="rfid-card-label" name="label" type="text" maxlength="100" placeholder="Örn. Oda 201 Yedek Kartı">
+            </div>
+            <div class="field checkbox-field">
+              <input id="rfid-card-active" name="isActive" type="checkbox" checked>
+              <label for="rfid-card-active">Kart aktif olsun</label>
+            </div>
+            <div class="field" style="justify-content: flex-end; align-items: flex-end;">
+              <button type="submit" class="btn btn-primary" id="rfid-card-submit">Kaydet</button>
+            </div>
+          </form>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>Tanımlı Kartlar</h2>
+              <p class="muted">Oda kartlarını ve tüm odalara erişebilen Master kartları yönetin.</p>
+            </div>
+            <span class="badge badge-info num" id="rfid-cards-count">0</span>
+          </div>
+          <div class="table-scroll" role="region" aria-label="Tanımlı RFID kartları tablosu" tabindex="0">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Kart UID</th>
+                  <th scope="col">Tip</th>
+                  <th scope="col">Bağlı Oda</th>
+                  <th scope="col">Etiket</th>
+                  <th scope="col">Durum</th>
+                  <th scope="col">Hızlı İşlemler</th>
+                </tr>
+              </thead>
+              <tbody id="rfid-cards-body">
+                <tr><td colspan="6" class="table-state">Yükleniyor...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2>Son RFID Erişim Logları</h2>
+              <p class="muted">Son kart okutma, giriş/çıkış, otomatik check-out ve reddedilme kayıtları.</p>
+            </div>
+            <span class="badge badge-info num" id="rfid-logs-count">0</span>
+          </div>
+          <div class="table-scroll" role="region" aria-label="Son RFID erişim logları tablosu" tabindex="0">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Zaman</th>
+                  <th scope="col">Kart UID</th>
+                  <th scope="col">Oda</th>
+                  <th scope="col">Aksiyon</th>
+                  <th scope="col">Sonuç</th>
+                  <th scope="col">Detay</th>
+                </tr>
+              </thead>
+              <tbody id="rfid-logs-body">
+                <tr><td colspan="6" class="table-state">Yükleniyor...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
       <!-- 6. RAPORLAR & GEÇMİŞ (Sadece Yönetici) -->
       <section id="tab-reports" class="tab-panel" aria-labelledby="reports-heading" hidden>
         <div class="page-header">
@@ -768,6 +947,7 @@
     </form>
   </dialog>
 
+  <script type="module" src="/panel/rfid-panel.js"></script>
   <script type="module" src="/panel/app.js"></script>
 </body>
 </html>

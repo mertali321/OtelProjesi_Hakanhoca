@@ -44,6 +44,10 @@ import { createReportModel } from './models/reportModel.js';
 import { createReportService } from './services/reportService.js';
 import { createReportController } from './controllers/reportController.js';
 import { createReportRoutes } from './routes/reportRoutes.js';
+import { createRfidModel } from './models/rfidModel.js';
+import { createRfidService } from './services/rfidService.js';
+import { createRfidController } from './controllers/rfidController.js';
+import { createRfidRoutes } from './routes/rfidRoutes.js';
 import { noStore } from './middlewares/auth.js';
 import { createCustomerAuthRouter } from './routes/customerAuthRoutes.js';
 import { createBookingRouter } from './routes/bookingRoutes.js';
@@ -136,6 +140,11 @@ export function createApp({ pool, auth, onlineBookingEnabled = false }) {
     const reportService = createReportService(reportModel);
     const reportController = createReportController(reportService);
     app.use('/api/v1/reports', createReportRoutes(reportController, authService));
+
+    const rfidModel = createRfidModel(pool);
+    const rfidService = createRfidService(rfidModel);
+    const rfidController = createRfidController(rfidService);
+    app.use('/api/v1/rfid', createRfidRoutes(rfidController, authService));
   }
   app.use(notFound);
   app.use(errorHandler);
