@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rezervasyon — Zeytin &amp; Taş Butik Otel</title>
+  <link rel="stylesheet" href="./booking.css">
+  <script type="module" src="./rezervasyon.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#reservation-heading">Rezervasyon özetine geç</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./">
+        <span class="brand-mark" aria-hidden="true">ZT</span>
+        <span class="brand-text">
+          <strong class="brand-title">Zeytin &amp; Taş Butik Otel</strong>
+          <span class="brand-subtitle">Alaçatı · Akdeniz Kıyısı</span>
+        </span>
+      </a>
+
+      <nav class="site-nav" aria-label="Ana gezinme">
+        <a href="./">Odalar</a>
+        <a href="./rezervasyon.html" id="nav-reservation-link" aria-current="page">Rezervasyon</a>
+      </nav>
+
+      <div class="header-actions">
+        <a id="header-login-link" class="btn-link secondary header-btn" href="./giris.html">Giriş Yap</a>
+        <span id="header-user-pill" class="header-user-pill" hidden></span>
+        <button id="header-logout-btn" type="button" class="secondary header-btn" hidden>Çıkış Yap</button>
+        <a class="panel-link" href="/panel/">Personel Paneli</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <div class="breadcrumb-bar">
+      <a id="back-to-rooms" class="back-link" href="./">← Odalara Dön</a>
+      <a id="back-to-room-detail" class="back-link" href="./oda.html" hidden>Seçili Oda Detayını Gör →</a>
+    </div>
+
+    <div id="feedback" class="notice" role="status" aria-live="polite" hidden></div>
+
+    <div class="detail-layout">
+      <div class="detail-main">
+        <section class="surface" aria-labelledby="reservation-heading">
+          <div class="section-header">
+            <div>
+              <span class="step-label">Rezervasyon Özeti</span>
+              <h1 id="reservation-heading" style="font-size: clamp(1.5rem, 2.6vw, 2rem);">Seçtiğiniz Konaklama</h1>
+            </div>
+            <span id="room-availability-badge" class="status-badge status-info" hidden>Kontrol ediliyor</span>
+          </div>
+          <div id="selected-room-container">
+            <p class="muted">Seçiminiz yükleniyor…</p>
+          </div>
+        </section>
+
+        <section id="services-section" class="surface" aria-labelledby="services-heading" hidden>
+          <div class="section-header">
+            <div>
+              <span class="step-label">Ek Hizmetler</span>
+              <h2 id="services-heading" tabindex="-1">İsterseniz Konaklamanıza Ekleyin</h2>
+            </div>
+            <button id="reset-services-button" type="button" class="secondary" hidden>Seçimleri sıfırla</button>
+          </div>
+          <p class="muted">Odaya dahil ücretsiz ikramların yanında dilediğiniz ek hizmeti seçebilir veya değiştirebilirsiniz.</p>
+          <div id="services" class="service-list"></div>
+        </section>
+
+        <section id="history-section" class="surface" aria-labelledby="history-heading" hidden>
+          <div class="section-header">
+            <div>
+              <span class="step-label">Hesabınız</span>
+              <h2 id="history-heading" tabindex="-1">Rezervasyonlarım</h2>
+            </div>
+            <button id="refresh-history" type="button" class="secondary">Yenile</button>
+          </div>
+          <div id="history-filters" class="history-filters" role="group" aria-label="Rezervasyon durumu filtresi" hidden>
+            <button type="button" class="secondary filter-chip" data-history-filter="all" aria-pressed="true">Tümü</button>
+            <button type="button" class="secondary filter-chip" data-history-filter="Beklemede" aria-pressed="false">Beklemede</button>
+            <button type="button" class="secondary filter-chip" data-history-filter="Onaylandi" aria-pressed="false">Onaylandı</button>
+            <button type="button" class="secondary filter-chip" data-history-filter="Iptal" aria-pressed="false">İptal</button>
+          </div>
+          <div id="history" class="history-list" aria-live="polite"></div>
+        </section>
+      </div>
+
+      <aside class="detail-sidebar" aria-label="Tutar ve onay özeti">
+        <section class="surface summary-card" aria-labelledby="selection-heading">
+          <div class="section-header">
+            <div>
+              <span class="step-label">Tutar Dökümü</span>
+              <h2 id="selection-heading" tabindex="-1">Ne Alıyorsunuz?</h2>
+            </div>
+          </div>
+          <div id="selection" aria-live="polite">
+            <p class="muted">Devam etmek için bir oda seçin.</p>
+          </div>
+          <p id="estimate" class="total" aria-live="polite" hidden></p>
+          <p id="estimate-note" class="muted" hidden>Ücretsiz paket ikramları dahil kesin tutar onay adımında kilitlenir.</p>
+          <button id="hold-button" class="primary full-width" type="button" disabled>Ödeme ve Onay Adımına Geç</button>
+          <a id="login-to-continue-link" class="btn-link primary full-width" href="./giris.html" hidden>Giriş Yaparak Devam Et</a>
+        </section>
+
+        <section id="hold-section" class="surface hold-card" aria-labelledby="hold-heading" hidden>
+          <div class="hold-header">
+            <h2 id="hold-heading" tabindex="-1">Ödeme ve Rezervasyon Onayı</h2>
+            <span id="hold-status-badge" class="status-badge status-warning">Ödeme Bekleniyor</span>
+          </div>
+          <p id="viewer-notice" class="notice info" role="status" aria-live="polite" hidden></p>
+          <div id="hold-details"></div>
+          <p class="muted">Talebinizi gönderdikten sonra resepsiyon onayını aşağıdan takip edebilirsiniz.</p>
+          <button id="submit-request-button" class="primary full-width" type="button">Rezervasyon Talebini Gönder</button>
+          <button id="abandon-button" class="secondary full-width" type="button">Seçimi Değiştir / Vazgeç</button>
+        </section>
+
+        <section id="receipt-section" class="surface receipt-card" aria-labelledby="receipt-heading" hidden>
+          <div class="hold-header">
+            <h2 id="receipt-heading" tabindex="-1">Talebiniz Alındı</h2>
+            <span class="status-badge status-warning">Personel onayı bekliyor</span>
+          </div>
+          <div id="receipt-details"></div>
+          <p class="muted">Onay durumunu Rezervasyonlarım bölümünden takip edebilirsiniz.</p>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>Zeytin &amp; Taş Butik Otel</strong>
+        <p class="muted">Akdeniz mimarisiyle hazırlanmış online rezervasyon deneyimi · Otel Yönetim Sistemi</p>
+      </div>
+      <div class="footer-links">
+        <a href="./">Odalar</a>
+        <a href="./rezervasyon.html">Rezervasyon</a>
+        <a href="./giris.html">Müşteri Girişi</a>
+        <a href="/panel/">Personel Paneli</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
