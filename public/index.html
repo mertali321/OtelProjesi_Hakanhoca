@@ -11,30 +11,65 @@
 
   <!-- Giriş Ekranı -->
   <section id="login-view" class="login-shell" aria-labelledby="login-heading">
-    <div class="login-card">
-      <div class="brand-mark" aria-hidden="true">ZT</div>
-      <h1 id="login-heading">Zeytin &amp; Taş Butik Otel — Yönetim Paneli</h1>
-      <p class="muted">Resepsiyon ve yönetici çalışma paneline erişmek için oturum açın.</p>
+    <aside class="login-visual" aria-label="Zeytin &amp; Taş Butik Otel personel ortamı">
+      <div class="login-visual-media" aria-hidden="true">
+        <img src="/panel/booking/images/hero-hotel.jpg" alt="">
+        <div class="login-visual-overlay"></div>
+      </div>
 
-      <div id="login-feedback" class="alert" role="alert" hidden></div>
-
-      <form id="login-form" class="form-stack" novalidate>
-        <div class="field">
-          <label for="login-username">Kullanıcı adı</label>
-          <input id="login-username" name="username" type="text" autocomplete="username" required maxlength="50" placeholder="Örn. resepsiyon veya yonetici">
-          <span class="field-error" id="login-username-error" aria-live="polite"></span>
+      <div class="login-visual-top">
+        <div class="login-brand">
+          <div class="brand-mark" aria-hidden="true">ZT</div>
+          <div>
+            <strong class="login-brand-title">Zeytin &amp; Taş Butik Otel</strong>
+            <span class="login-brand-sub">Alaçatı · Personel Portalı</span>
+          </div>
         </div>
+      </div>
 
-        <div class="field">
-          <label for="login-password">Parola</label>
-          <input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="1024" placeholder="Parolanızı girin">
-          <span class="field-error" id="login-password-error" aria-live="polite"></span>
+      <div class="login-visual-bottom">
+        <span class="login-eyebrow">Yönetim &amp; Resepsiyon</span>
+        <h2>Otel operasyonlarını tek ekrandan sakin ve hızlı yönetin.</h2>
+        <ul class="login-highlights">
+          <li>Bugünkü giriş/çıkış, kapıdan check-in ve canlı tutma takibi</li>
+          <li>Misafir kayıtları, kara liste yönetimi ve oda kataloğu</li>
+          <li>Aylık gelir/doluluk raporları ve işlem denetim kayıtları</li>
+        </ul>
+      </div>
+    </aside>
+
+    <div class="login-panel">
+      <div class="login-card">
+        <span class="login-step-label">Personel Girişi</span>
+        <h1 id="login-heading">Yönetim Paneli</h1>
+        <p class="muted">Resepsiyon veya yönetici hesabınızla oturum açın.</p>
+
+        <div id="login-feedback" class="alert" role="alert" hidden></div>
+
+        <form id="login-form" class="form-stack" novalidate>
+          <div class="field">
+            <label for="login-username">Kullanıcı adı</label>
+            <input id="login-username" name="username" type="text" autocomplete="username" spellcheck="false" autocapitalize="none" enterkeyhint="next" required maxlength="50" placeholder="Örn. resepsiyon veya yonetici">
+            <span class="field-error" id="login-username-error" aria-live="polite"></span>
+          </div>
+
+          <div class="field">
+            <label for="login-password">Parola</label>
+            <div class="login-password-wrap">
+              <input id="login-password" name="password" type="password" autocomplete="current-password" enterkeyhint="done" required maxlength="1024" placeholder="Parolanızı girin">
+              <button type="button" id="login-password-toggle" class="btn btn-secondary btn-sm" aria-pressed="false" aria-label="Parolayı göster">Göster</button>
+            </div>
+            <span class="field-error" id="login-password-error" aria-live="polite"></span>
+          </div>
+
+          <button type="submit" id="login-submit" class="btn btn-primary btn-block">Oturum aç</button>
+        </form>
+
+        <div class="login-return">
+          <a href="/booking/">← Müşteri Sitesi</a>
+          <a href="/booking/giris.html">Müşteri Girişi →</a>
         </div>
-
-        <button type="submit" id="login-submit" class="btn btn-primary btn-block">Oturum aç</button>
-      </form>
-
-      <p class="login-return"><a href="/booking/">← Müşteri Rezervasyon Sitesine Dön</a></p>
+      </div>
     </div>
   </section>
 

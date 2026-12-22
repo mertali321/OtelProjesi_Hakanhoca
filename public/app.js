@@ -1992,4 +1992,15 @@ els.dialogForm.addEventListener('submit', async (event) => {
 bindDateRangePair(els.availCheckIn, els.availCheckOut);
 bindDateRangePair(els.resCheckIn, els.resCheckOut);
 
+const loginPwdToggle = $('login-password-toggle');
+if (loginPwdToggle && els.loginPassword) {
+  loginPwdToggle.addEventListener('click', () => {
+    const visible = els.loginPassword.type === 'password';
+    els.loginPassword.type = visible ? 'text' : 'password';
+    loginPwdToggle.textContent = visible ? 'Gizle' : 'Göster';
+    loginPwdToggle.setAttribute('aria-pressed', String(visible));
+    loginPwdToggle.setAttribute('aria-label', visible ? 'Parolayı gizle' : 'Parolayı göster');
+  });
+}
+
 restoreSession();
