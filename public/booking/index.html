@@ -42,19 +42,27 @@
         <p class="hero-eyebrow">Akdeniz Taş Mimarisi · Butik Konaklama</p>
         <h1>Zeytin gölgesinde, denize açılan sakin bir sığınak.</h1>
         <p class="hero-lead">Doğal kireçtaşı teraslar, el işçiliği keten dokular ve gün batımına bakan huzurlu odalarla kendinize özel bir Akdeniz molası planlayın.</p>
+        <ul class="hero-highlights" aria-label="Öne çıkan avantajlar">
+          <li>Doğrudan otel güvencesi</li>
+          <li>Seçili odalarda ücretsiz ikramlar</li>
+          <li>Esnek ön talep onayı</li>
+        </ul>
       </div>
 
       <section class="hero-search-card" aria-labelledby="search-heading">
         <div class="hero-search-header">
-          <h2 id="search-heading" tabindex="-1">Tarih ve kişi seçimi</h2>
-          <span class="gold-pill">Doğrudan Otel Güvencesi &amp; Ücretsiz İkramlar</span>
+          <div class="hero-search-title-group">
+            <h2 id="search-heading" tabindex="-1">Tarih ve kişi seçimi</h2>
+            <p class="hero-search-caption">Konaklama aralığınızı seçin, güncel oda seçeneklerini ve paket fiyatlarını anında görün.</p>
+          </div>
+          <span class="gold-pill">En İyi Doğrudan Fiyat</span>
         </div>
         <form id="search-form">
           <div class="search-grid">
-            <label>Giriş tarihi<input id="check-in" name="checkIn" type="date" required></label>
-            <label>Çıkış tarihi<input id="check-out" name="checkOut" type="date" required></label>
-            <label>Yetişkin<input name="adults" type="number" min="1" max="20" value="1" required></label>
-            <label>Çocuk<input name="children" type="number" min="0" max="20" value="0" required></label>
+            <label class="search-field">Giriş tarihi<input id="check-in" name="checkIn" type="date" required></label>
+            <label class="search-field">Çıkış tarihi<input id="check-out" name="checkOut" type="date" required></label>
+            <label class="search-field search-field-compact">Yetişkin<input name="adults" type="number" min="1" max="20" value="1" required></label>
+            <label class="search-field search-field-compact">Çocuk<input name="children" type="number" min="0" max="20" value="0" required></label>
           </div>
           <div class="search-actions">
             <button id="search-button" type="submit" class="primary">Müsait odaları göster</button>
@@ -70,12 +78,15 @@
 
     <div class="booking-layout">
       <div class="main-column">
-        <section class="surface" aria-labelledby="availability-results-heading">
-          <div class="section-header">
-            <h2 id="availability-results-heading">Müsait Odalar</h2>
+        <section class="surface results-surface" aria-labelledby="availability-results-heading">
+          <div class="section-header results-header">
+            <div class="section-heading-group">
+              <p class="section-eyebrow">Konaklama Seçenekleri</p>
+              <h2 id="availability-results-heading">Müsait Odalar</h2>
+            </div>
             <span class="badge-gold">Doğrudan rezervasyon</span>
           </div>
-          <p id="search-summary" class="muted">Arama yaptığınızda müsait odalar burada görünür.</p>
+          <p id="search-summary" class="muted search-summary-bar">Arama yaptığınızda müsait odalar burada görünür.</p>
           <div id="rooms" class="room-list" aria-live="polite"></div>
         </section>
 

@@ -1,5 +1,17 @@
 # Proje ilerlemesi
 
+## 23 Aralık 2026 · Müşteri Rezervasyon Vitrin Tasarımı Yenileme (`public/booking/`)
+
+- **Yalnızca Görsel Tasarım (`public/booking/index.html`, `public/booking/booking.css`):** `DESIGN.md` renk/odak/kontrast paleti korunarak modern, şık ve ferah Akdeniz editoryal düzenine geçildi; `public/booking/booking.js`, API çağrıları, backend ve tüm form `id`/`name`/`type`/`min`/`max`/`value`/`required` attribute'ları değiştirilmedi.
+  - Buzlu cam üst çubuk (`.site-header`), hero güven maddeleri (`.hero-highlights`), ince ayraçlı segment tarih/kişi arama çubuğu (`.search-grid` / `.search-field`) ve belirgin `Müsait odaları göster` düğmesi.
+  - `Müsait Odalar` kartlarında eşit oranlı yatay görseller (`.room-thumb`), sağda ayraç çizgili fiyat + `Bu Oda Türünü Seç` aksiyon alanı, rafine kampanya/ücretsiz hizmet rozetleri ve seçili durum vurgusu.
+  - Masaüstünde (`>=961px`) `#showcase-rooms` `3+2` dengeli 6 sütunlu grid (boşluksuz) ve `#showcase-services` `5×2` yatay kart düzeni (tekil kart yok); tablet (`<=960px`) tek sütunlu `.booking-layout`, 2 satırlı düzenli üst menü ve başlık/fiyat istiflemesi; mobilde (`<=720px`) kompakt 2 satırlı header (logo + `Personel Paneli` tek satırda).
+- **Doğrulama:** `git diff --stat public/booking/` yalnız `booking.css` ve `index.html` dosyalarını gösterdi (`booking.js` 0 değişiklik); `npm test` **179 geçti, 0 başarısız, 3 koşullu atlandı** (`2328.8941 ms`). Docker Desktop `3003` (`otelprojesi_hakanhoca-app-1`) yeniden derlendi ve `healthy` oldu.
+- **Impeccable & Jury Tarayıcı Kontrolü (Chrome, `http://127.0.0.1:3003/booking/`):**
+  - `1280×800`, `768×1024` ve `390×844` genişliklerde görsel taşma gözlenmedi; tüm düzen, görsel oranı ve üst menü düzeltmeleri 2. tur doğrulamada **PASS** verdi.
+  - **İşlevsel akış (giriş/hold oluşturulmadan):** `Yetişkin=2` → `Müsait odaları göster` (`GET /api/v1/booking/room-types` `200`) → `Deluxe Deniz Manzaralı Oda` seçimi (`Bu Oda Türünü Seç` → `Seçildi`, `#services-section` açıldı, `#selection` ve `#estimate` `₺2.187,50` olarak güncellendi, `Talep Özetine Geç` etkinleşti).
+  - **Kalan isteğe bağlı maddeler:** (1) `768px` tablette `#showcase-rooms` 5. kartı (`Kral Dairesi`) tek başına 3. satırda kalıyor (`grid-column: 1 / -1` ile tam satır yapılabilir), (2) önceden var olan `/favicon.ico` `404` ve DevTools `id`/`name` uyarıları.
+
 ## 7 Aralık 2026 · 10:00 Gece İyileştirme Turu (Swarm)
 
 - **Müşteri Vitrini Mobil Altbilgi Dokunma Hedefi (`public/booking/booking.css`):** `@media (max-width: 720px)` altında `.footer-links a` için `min-height: 44px; display: inline-flex; align-items: center; padding: 8px 6px;` ve `.footer-links` için `gap: 4px 12px;` eklenerek altbilgi bağlantıları 44 px dokunma hedefine taşındı (DOM ID'leri, JS/API akışı ve CSP uyumu korundu).

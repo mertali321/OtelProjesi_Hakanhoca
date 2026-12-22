@@ -1,0 +1,26 @@
+# Node.js doğrudan çalışırken HTTP adresi
+HOST=127.0.0.1
+PORT=3000
+# Node.js crypto ile üretilen en az 32 baytlık rastgele JWT anahtarı.
+JWT_SECRET=
+# Müşteri rezervasyonunu yalnızca 09_online_booking.sql uygulanmış demo veritabanında aç.
+ONLINE_BOOKING_ENABLED=0
+
+# Node.js doğrudan çalışırken MySQL adresi
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_NAME=OtelYonetimDB
+DB_USER=otel_app
+DB_PASSWORD=
+# Yalnızca yerel MySQL için. Uzak MySQL bağlantısında TLS (DB_SSL=1) yapılandırılır.
+DB_ALLOW_PUBLIC_KEY_RETRIEVAL=1
+# Uzak MySQL TLS doğrulaması (0: kapalı, 1: açık - rejectUnauthorized: true)
+DB_SSL=0
+# Opsiyonel özel kök sertifika (PEM veya Base64 kodlu PEM)
+DB_SSL_CA=
+# Bağlantı havuzu boyutu (yerel/Docker: 10, Vercel serverless önerisi: 3-5)
+DB_CONNECTION_LIMIT=10
+
+# Docker MySQL ilk kurulumu. Bu alanlara yerel parolalar girin.
+MYSQL_ROOT_PASSWORD=
+DB_SEED_DEMO=0

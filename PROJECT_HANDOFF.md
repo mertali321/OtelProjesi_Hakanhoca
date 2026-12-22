@@ -49,6 +49,22 @@ Uygulama dosyalarının önemli bir bölümü yerel çalışma dizininde ve Git 
 
 ## Aktif çalışma ve devir kaydı
 
+### 23 Aralık 2026 · Yerel Docker Çalıştırma ve Booking Görsel Yenilemesi
+
+- **Yerel Ortam (Docker Desktop, `3003` portu):** `otelprojesi_hakanhoca-db-1` (`mysql:8.4`, `DB_SEED_DEMO=1`, `sql/01`–`sql/11`) ve `otelprojesi_hakanhoca-app-1` (`ONLINE_BOOKING_ENABLED=1`, `PORT=3003`) sağlıklı (`healthy`) çalışıyor. `127.0.0.1:3000` portu önceden açık olan `PID 15468` `node --env-file-if-exists=.env src/server.js` süreci tarafından tutulduğu için dokunulmadı; uygulama `http://127.0.0.1:3003` üzerinde açıldı (`/booking/`, `/panel/`, `/panel/rooms/`, `/api/v1/health/ready` → `200`).
+- **Değişen Dosyalar (yalnızca görsel tasarım):**
+  - `public/booking/index.html` — hero güven listesi (`.hero-highlights`), tarih/kişi açıklama metni (`.hero-search-caption`), segment arama alanı sınıfları (`.search-field`) ve `Müsait Odalar` üst başlık grubu. Tüm form `id`/`name`/`type`/`min`/`max`/`value`/`required` attribute'ları ve buton metinleri birebir korundu.
+  - `public/booking/booking.css` — `DESIGN.md` paleti korunarak modern Akdeniz editoryal tasarım: buzlu cam üst çubuk, ayraçlı segment arama çubuğu, eşit oranlı oda görselleri, sağda fiyat + `Bu Oda Türünü Seç` aksiyon sütunu, `#showcase-rooms` masaüstünde `3+2` ve `#showcase-services` `5×2` yatay kart düzeni, `<=960px` tablet tek sütunlu `.booking-layout`, `<=720px` kompakt 2 satırlı mobil üst çubuk.
+  - `public/booking/booking.js`, backend, API ve SQL dosyaları **değiştirilmedi**.
+- **Doğrulama:**
+  - `npm test`: **179 geçti, 0 başarısız, 3 koşullu atlandı** (182 toplam, `2328.8941 ms`).
+  - `docker compose up --build -d --wait app` (Docker Desktop, `PORT=3003`, `ONLINE_BOOKING_ENABLED=1`) → `healthy`.
+  - Chrome canlı doğrulama (`http://127.0.0.1:3003/booking/`): `1280×800`, `768×1024`, `390×844` görünümleri **PASS** (yatay taşma gözlenmedi); `Yetişkin=2` arama ve `Deluxe Deniz Manzaralı Oda` seçimi (`Seçildi`, `#services-section`, `#selection`, `#estimate` `₺2.187,50`) canlı API ve gerçek MySQL üzerinde doğrulandı.
+- **Kalan / İsteğe Bağlı İşler:**
+  - `768px` tablette `#showcase-rooms` 5. kartı tek başına 3. satırda duruyor (isteğe bağlı `grid-column: 1 / -1`).
+  - Önceden var olan `/favicon.ico` `404` ve DevTools form uyarıları (akışı etkilemiyor).
+  - Personel paneli girişi için `yonetici`/`resepsiyon` parolaları bu yeni Docker Desktop volume'ünde atanmadı; `scripts/set-demo-staff-password.mjs` WSL Ubuntu beklediği için Docker Desktop üzerinde `docker compose exec` ile güncellenmelidir.
+
 ### 7 Aralık 2026 · 10:00 Gece Swarm İyileştirme Turu (`ui-polish`, `code-simplifier`, `qa-check`)
 
 - **Yapılan 2 Küçük İyileştirme:**
