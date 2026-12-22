@@ -24,11 +24,48 @@ html {
   gap: var(--space-lg);
 }
 
+/* Tıklanabilir KPI Filtre Kartları */
+.kpi-filter {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.kpi-filter:hover {
+  border-color: var(--color-primary);
+  background: var(--color-canvas);
+}
+
+.kpi-filter:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.kpi-filter[aria-pressed="true"] {
+  border-color: var(--color-primary);
+  background: var(--color-canvas);
+  box-shadow: inset 0 0 0 1px var(--color-primary), 0 4px 12px rgba(35, 44, 40, 0.08);
+}
+
+.kpi-filter[aria-pressed="true"] .kpi-label {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
 /* Kat Bazlı Oda Panosu (Room Rack) */
 .rack-container {
   display: flex;
   flex-direction: column;
   gap: var(--space-lg);
+}
+
+.rack-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
 }
 
 .floor-group {
@@ -215,9 +252,11 @@ html {
 }
 
 .checkbox-item input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   flex: 0 0 auto;
+  accent-color: var(--color-primary);
+  cursor: pointer;
 }
 
 @media (max-width: 640px) {
@@ -253,7 +292,8 @@ html {
   }
 
   .room-card,
-  .checkbox-item {
+  .checkbox-item,
+  .kpi-filter {
     transition: none;
   }
 }

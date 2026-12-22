@@ -35,8 +35,8 @@ test('online protection preserves manual reservation payments and stay-linked pa
     assert.equal(response.status, 201);
     assert.equal((await response.json()).payment.amount, body.amount);
   }
-  assert.equal(pool.transactions.length, 1);
-  assert.equal(pool.transactions[0].committed, true);
+  assert.equal(pool.transactions.length, 2);
+  assert.equal(pool.transactions.every((tx) => tx.committed), true);
 });
 
 test('disabled online feature keeps legacy reservation payment compatible', async (t) => {
@@ -349,7 +349,7 @@ function createFakePool(overrides = {}) {
       ];
     }
 
-    if (/^SELECT .* FROM Konaklama AS k .* WHERE k\.konaklama_id = \?/i.test(normalized)) {
+    if (/^SELECT .* FROM Konaklama AS k\b.*WHERE k\.konaklama_id = \?/i.test(normalized)) {
       const stay = stays.find((item) => item.id === parameters[0]);
       return [stay ? [hydrateStay(stay)] : [], []];
     }
@@ -1285,15 +1285,34 @@ test('POST /api/v1/payments rejects mismatched stayId + reservationId with 409 a
     'RESOURCE_NOT_FOUND',
   );
 
-  // Walk-in stay 2 without reservationId keeps reservationId null
+  // Closed stay 2 (Ayrildi) must reject new payments under FOR UPDATE lock with 409 CONFLICT
+  await expectError(
+    await requestApi(baseUrl, '/api/v1/payments', {
+      method: 'POST',
+      token: TOKENS.reception,
+      body: { stayId: 2, amount: 150, paymentMethod: 'Nakit' },
+    }),
+    409,
+    'CONFLICT',
+  );
+
+  // An active walk-in stay accepts payment and keeps reservationId null
+  const walkInStayRes = await requestApi(baseUrl, '/api/v1/stays/check-in', {
+    method: 'POST',
+    token: TOKENS.reception,
+    body: { guestId: 11, roomId: 103 },
+  });
+  assert.equal(walkInStayRes.status, 201);
+  const walkInStayId = (await walkInStayRes.json()).stay.id;
+
   const walkInPaymentRes = await requestApi(baseUrl, '/api/v1/payments', {
     method: 'POST',
     token: TOKENS.reception,
-    body: { stayId: 2, amount: 150, paymentMethod: 'Nakit' },
+    body: { stayId: walkInStayId, amount: 150, paymentMethod: 'Nakit' },
   });
   assert.equal(walkInPaymentRes.status, 201);
   const walkInBody = await walkInPaymentRes.json();
-  assert.equal(walkInBody.payment.stayId, 2);
+  assert.equal(walkInBody.payment.stayId, walkInStayId);
   assert.equal(walkInBody.payment.reservationId, null);
 });
 

@@ -299,9 +299,9 @@ export function createReportModel(pool, { onlineBookingEnabled = false } = {}) {
     },
 
     /**
-     * Amaç: Kesin bitiş süresi dolmamış oda seçimlerini çalışan paneline getirir.
-     * Tablolar: RezervasyonTutma, Oda, OdaTipi, Misafir (salt okuma).
-     * SQL Kuralları: UTC bitişini ve yarı-açık tarih örtüşmesini kullanır.
+     * Amaç: Seçilmiş ve ödeme bekleyen (veya kademeli ortak havuzdaki) odaları personel paneline getirir.
+     * Tablolar: vw_secili_odeme_bekleyen_odalar görünümü (RezervasyonTutma, Oda, OdaTipi, Misafir).
+     * SQL Kuralları: Görünüm içindeki UTC kademeli kota (`1 + FLOOR(gecen_sn / 300)`) ve 45 sn heartbeat kurallarını doğrudan okur.
      */
     async findActiveHolds() {
       if (!onlineBookingEnabled) {
@@ -309,26 +309,13 @@ export function createReportModel(pool, { onlineBookingEnabled = false } = {}) {
       }
       const [rows] = await pool.execute(
         `SELECT
-           h.tutma_id, h.oda_id, o.oda_numarasi, o.oda_tipi_id, ot.tip_adi,
-           h.misafir_id, m.ad, m.soyad, h.giris_tarihi, h.cikis_tarihi, h.toplam_tutar,
-           DATE_FORMAT(h.bitis_zamani - INTERVAL 5 MINUTE, '%Y-%m-%dT%H:%i:%s.%fZ') AS baslangic_zamani,
-           DATE_FORMAT(h.bitis_zamani, '%Y-%m-%dT%H:%i:%s.%fZ') AS bitis_zamani,
-           NULL AS son_gorulme_zamani,
-           GREATEST(0, TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(6), h.bitis_zamani)) AS kalan_tekil_saniye,
-           (SELECT COUNT(*) FROM RezervasyonTutma AS other
-            WHERE other.oda_id = h.oda_id AND other.rezervasyon_id IS NULL
-              AND other.birakilma_zamani IS NULL AND other.bitis_zamani > UTC_TIMESTAMP(6)
-              AND other.giris_tarihi < h.cikis_tarihi
-              AND other.cikis_tarihi > h.giris_tarihi) AS odadaki_aktif_bakan_sayisi,
-           1 AS izin_verilen_bakan_kotasi,
-           'Secildi_OdemeBekliyor' AS kilit_durumu
-         FROM RezervasyonTutma AS h
-         INNER JOIN Oda AS o ON o.oda_id = h.oda_id
-         INNER JOIN OdaTipi AS ot ON ot.oda_tipi_id = o.oda_tipi_id
-         INNER JOIN Misafir AS m ON m.misafir_id = h.misafir_id
-         WHERE h.rezervasyon_id IS NULL AND h.birakilma_zamani IS NULL
-           AND h.bitis_zamani > UTC_TIMESTAMP(6)
-         ORDER BY h.bitis_zamani ASC, o.oda_numarasi ASC`,
+           tutma_id, oda_id, oda_numarasi, oda_tipi_id, tip_adi,
+           misafir_id, ad, soyad, giris_tarihi, cikis_tarihi, toplam_tutar,
+           baslangic_zamani, bitis_zamani, son_gorulme_zamani,
+           kalan_tekil_saniye, odadaki_aktif_bakan_sayisi,
+           izin_verilen_bakan_kotasi, kilit_durumu
+         FROM vw_secili_odeme_bekleyen_odalar
+         ORDER BY baslangic_zamani ASC, oda_numarasi ASC`,
       );
 
       return rows.map(mapActiveHold);

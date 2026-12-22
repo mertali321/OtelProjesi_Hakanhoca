@@ -4,14 +4,19 @@ import { moneyToCents } from '../services/bookingService.js';
 import { lockRoom, assertRoomBookable, getRoomHoldQuota, withInventoryTransaction } from './roomInventory.js';
 
 const ACTIVE_HOLD_FILTER = `h.rezervasyon_id IS NULL AND h.birakilma_zamani IS NULL
-  AND h.bitis_zamani > UTC_TIMESTAMP(6)`;
+  AND (h.bitis_zamani > UTC_TIMESTAMP(6) OR h.son_gorulme_zamani > UTC_TIMESTAMP(6) - INTERVAL 45 SECOND)`;
 
-const HOLD_SLOT_OPEN_SQL = `NOT EXISTS (
-  SELECT 1 FROM RezervasyonTutma h
+const HOLD_SLOT_OPEN_SQL = `COALESCE((
+  SELECT COUNT(*) < IF(
+    COUNT(*) = 0,
+    1,
+    1 + FLOOR(GREATEST(0, TIMESTAMPDIFF(SECOND, MIN(h.baslangic_zamani), UTC_TIMESTAMP(6))) / 300)
+  )
+  FROM RezervasyonTutma h
   WHERE h.oda_id = o.oda_id
     AND ${ACTIVE_HOLD_FILTER}
     AND h.giris_tarihi < ? AND h.cikis_tarihi > ?
-)`;
+), 1) = 1`;
 
 const holdColumns = `tutma_id AS id, oda_id AS roomId,
   DATE_FORMAT(giris_tarihi, '%Y-%m-%d') AS checkIn,
@@ -19,7 +24,7 @@ const holdColumns = `tutma_id AS id, oda_id AS roomId,
   yetiskin_sayisi AS adults, cocuk_sayisi AS children,
   oda_tutari AS roomPrice, toplam_tutar AS totalPrice,
   DATE_FORMAT(bitis_zamani, '%Y-%m-%dT%H:%i:%s.%fZ') AS expiresAt,
-  (bitis_zamani <= UTC_TIMESTAMP(6)) AS expired,
+  (bitis_zamani <= UTC_TIMESTAMP(6) AND son_gorulme_zamani <= UTC_TIMESTAMP(6) - INTERVAL 45 SECOND) AS expired,
   GREATEST(0, TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(6), bitis_zamani)) AS exclusiveRemainingSeconds,
   birakilma_zamani AS releasedAt, rezervasyon_id AS reservationId`;
 
@@ -109,11 +114,12 @@ async function holdServices(connection, id) {
 async function touchActiveHold(connection, id) {
   const [result] = await connection.execute(
     `UPDATE RezervasyonTutma SET son_gorulme_zamani = UTC_TIMESTAMP(6)
-     WHERE tutma_id = ? AND bitis_zamani > UTC_TIMESTAMP(6)
+     WHERE tutma_id = ?
+       AND (bitis_zamani > UTC_TIMESTAMP(6) OR son_gorulme_zamani > UTC_TIMESTAMP(6) - INTERVAL 45 SECOND)
        AND birakilma_zamani IS NULL AND rezervasyon_id IS NULL`, [id],
   );
   if (result.affectedRows !== 1) {
-    throw createAppError('HOLD_EXPIRED', 'Rezervasyon süresi doldu. Yeniden oda seçin.', 410);
+    throw createAppError('HOLD_EXPIRED', 'Seçtiğiniz oda başka bir misafir tarafından rezerve edildi veya oturum sona erdi.', 410);
   }
 }
 
@@ -150,15 +156,15 @@ async function presentHold(connection, hold) {
 }
 
 /**
- * Amaç: Müşterinin süresi dolmamış, bırakılmamış ve henüz rezervasyona dönüşmemiş aktif tutma kaydını bulur.
+ * Amaç: Müşterinin süresi dolmamış veya canlı heartbeat ile aktif kalan tutma kaydını bulur.
  * Tablolar: RezervasyonTutma (okuma).
- * SQL Kuralları: `birakilma_zamani IS NULL`, `rezervasyon_id IS NULL` ve `bitis_zamani > UTC_TIMESTAMP(6)` koşullarını uygular.
+ * SQL Kuralları: `birakilma_zamani IS NULL`, `rezervasyon_id IS NULL` ve `(bitis_zamani > UTC_TIMESTAMP(6) OR son_gorulme_zamani > UTC_TIMESTAMP(6) - INTERVAL 45 SECOND)` koşullarını uygular.
  */
 async function currentActiveHold(connection, customer) {
   const [rows] = await connection.execute(
     `SELECT ${holdColumns} FROM RezervasyonTutma
      WHERE misafir_id = ? AND birakilma_zamani IS NULL AND rezervasyon_id IS NULL
-       AND bitis_zamani > UTC_TIMESTAMP(6)
+       AND (bitis_zamani > UTC_TIMESTAMP(6) OR son_gorulme_zamani > UTC_TIMESTAMP(6) - INTERVAL 45 SECOND)
      ORDER BY bitis_zamani DESC LIMIT 1`, [customer.guestId],
   );
   return rows[0] ?? null;
@@ -178,9 +184,9 @@ async function roomTypeFreeServiceIds(connection, roomTypeId) {
 }
 
 /**
- * Amaç: Oda tipi veya fiziksel oda tercihine göre kilit altında uygun fiziksel odayı seçer ve tek aktif tutma kuralını doğrular.
+ * Amaç: Oda tipi veya fiziksel oda tercihine göre kilit altında uygun fiziksel odayı seçer ve kademeli 5 dakikalık kotayı doğrular.
  * Tablolar: Oda, OdaTipi, Rezervasyon, Konaklama, RezervasyonTutma (okuma/kilitleme).
- * SQL Kuralları: Önce boş (`activeViewers ASC, oda_id ASC`) odaları aday alır, ardından `lockRoom` (`FOR UPDATE OF o`) ile kilitleyip `assertRoomBookable` ve tutma çakışmasını tekrar denetler.
+ * SQL Kuralları: Önce boş (`activeViewers ASC, oda_id ASC`) odaları aday alır, ardından `lockRoom` (`FOR UPDATE OF o`) ile kilitleyip `assertRoomBookable` ve `getRoomHoldQuota` kotasını tekrar denetler.
  */
 async function selectRoomForHold(connection, data) {
   if (data.roomId !== null) {
@@ -190,12 +196,18 @@ async function selectRoomForHold(connection, data) {
       throw createAppError('ROOM_UNAVAILABLE', 'Bu tarihlerde rezervasyon için uygun oda kalmamıştır.', 409);
     }
     try {
-      await assertRoomBookable(connection, { ...data, roomId: data.roomId }, room);
+      await assertRoomBookable(connection, { ...data, roomId: data.roomId, allowCompetingHolds: true }, room);
     } catch (error) {
       if (error.status === 409) {
         throw createAppError('ROOM_UNAVAILABLE', 'Bu tarihlerde rezervasyon için uygun oda kalmamıştır.', 409);
       }
       throw error;
+    }
+    const quota = await getRoomHoldQuota(connection, {
+      roomId: data.roomId, checkIn: data.checkIn, checkOut: data.checkOut,
+    });
+    if (quota.activeViewers >= quota.allowedViewers) {
+      throw createAppError('ROOM_UNAVAILABLE', 'Bu tarihlerde rezervasyon için uygun oda kalmamıştır.', 409);
     }
     return room;
   }
@@ -208,7 +220,16 @@ async function selectRoomForHold(connection, data) {
          WHERE h.oda_id = o.oda_id AND ${ACTIVE_HOLD_FILTER}
            AND h.giris_tarihi < ? AND h.cikis_tarihi > ?
        ), 0) AS activeViewers,
-       1 AS allowedViewers
+       COALESCE((
+         SELECT IF(
+           COUNT(*) = 0,
+           1,
+           1 + FLOOR(GREATEST(0, TIMESTAMPDIFF(SECOND, MIN(h.baslangic_zamani), UTC_TIMESTAMP(6))) / 300)
+         )
+         FROM RezervasyonTutma h
+         WHERE h.oda_id = o.oda_id AND ${ACTIVE_HOLD_FILTER}
+           AND h.giris_tarihi < ? AND h.cikis_tarihi > ?
+       ), 1) AS allowedViewers
      FROM Oda o
      JOIN OdaTipi t ON t.oda_tipi_id = o.oda_tipi_id
      WHERE o.oda_tipi_id = ?
@@ -232,6 +253,7 @@ async function selectRoomForHold(connection, data) {
      ORDER BY activeViewers ASC, o.oda_id ASC`,
     [
       data.checkOut, data.checkIn,
+      data.checkOut, data.checkIn,
       data.roomTypeId,
       data.adults + data.children,
       data.checkOut, data.checkIn,
@@ -245,12 +267,15 @@ async function selectRoomForHold(connection, data) {
     if (!room) continue;
     if (Number(room.roomTypeId) !== data.roomTypeId) continue;
     try {
-      await assertRoomBookable(connection, { ...data, roomId }, room);
+      await assertRoomBookable(connection, { ...data, roomId, allowCompetingHolds: true }, room);
     } catch (error) {
       if (error.status === 409) continue;
       throw error;
     }
-    return room;
+    const quota = await getRoomHoldQuota(connection, {
+      roomId, checkIn: data.checkIn, checkOut: data.checkOut,
+    });
+    if (quota.activeViewers < quota.allowedViewers) return room;
   }
 
   throw createAppError('ROOM_UNAVAILABLE', 'Bu tarihlerde rezervasyon için uygun oda kalmamıştır.', 409);
@@ -563,7 +588,7 @@ export function createBookingModel(pool) {
         if (Number(hold.expired)) throw createAppError('HOLD_EXPIRED', 'Rezervasyon süresi doldu. Yeniden oda seçin.', 410);
         await assertRoomBookable(connection, {
           roomId: Number(hold.roomId), checkIn: hold.checkIn, checkOut: hold.checkOut,
-          adults: Number(hold.adults), children: Number(hold.children), excludeHoldId: id,
+          adults: Number(hold.adults), children: Number(hold.children), excludeHoldId: id, allowCompetingHolds: true,
         }, room);
         const code = `WEB-${randomBytes(8).toString('hex').toUpperCase()}`;
         const total = (moneyToCents(hold.totalPrice) / 100).toFixed(2);
@@ -574,14 +599,20 @@ export function createBookingModel(pool) {
           [customer.guestId, hold.roomId, code, hold.checkIn, hold.checkOut, hold.adults, hold.children, total, customer.id],
         );
         // Müşteri talep gönderir. Onay ve demo ödeme, personelin ayrı transaction'ında tamamlanır.
-        // Son yazı mutlak bitiş zamanını yeniden denetler. İşlem sırasında süre dolduysa talep geri alınır.
+        // Son yazı aktiflik/heartbeat durumunu yeniden denetler; rakip açık tutmaları düşürür.
         const [bound] = await connection.execute(
           `UPDATE RezervasyonTutma SET rezervasyon_id = ?
            WHERE tutma_id = ? AND birakilma_zamani IS NULL
-             AND bitis_zamani > UTC_TIMESTAMP(6)`,
+             AND (bitis_zamani > UTC_TIMESTAMP(6) OR son_gorulme_zamani > UTC_TIMESTAMP(6) - INTERVAL 45 SECOND)`,
           [result.insertId, id],
         );
         if (bound.affectedRows !== 1) throw createAppError('HOLD_EXPIRED', 'Rezervasyon süresi doldu. Yeniden oda seçin.', 410);
+        await connection.execute(
+          `UPDATE RezervasyonTutma SET birakilma_zamani = UTC_TIMESTAMP(6)
+           WHERE oda_id = ? AND tutma_id <> ? AND rezervasyon_id IS NULL AND birakilma_zamani IS NULL
+             AND giris_tarihi < ? AND cikis_tarihi > ?`,
+          [hold.roomId, id, hold.checkOut, hold.checkIn],
+        );
         const [[roomMeta]] = await connection.execute(
           'SELECT tip_adi AS roomTypeName FROM OdaTipi WHERE oda_tipi_id = ?', [room.roomTypeId],
         );

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import test from 'node:test';
 import { createApp } from '../src/app.js';
+import { readConfig } from '../src/config/env.js';
 
 async function startServer(t, pool, options = {}) {
   const server = createApp({ pool, ...options }).listen(0, '127.0.0.1');
@@ -162,4 +163,20 @@ test('a JSON body over the configured limit receives a 413 response', async (t) 
     },
   });
   assert.deepEqual(pool.queries, []);
+});
+
+test('readConfig enforces verified TLS with verifyIdentity for remote MySQL hosts', () => {
+  const baseEnv = {
+    DB_USER: 'otel_app',
+    DB_PASSWORD: 'test-password',
+    JWT_SECRET: 's'.repeat(32),
+  };
+
+  assert.throws(
+    () => readConfig({ ...baseEnv, DB_HOST: 'db.example.com', DB_SSL: '0' }),
+    /DB_SSL=1/,
+  );
+
+  const remote = readConfig({ ...baseEnv, DB_HOST: 'db.example.com', DB_SSL: '1' });
+  assert.deepEqual(remote.database.ssl, { rejectUnauthorized: true, verifyIdentity: true });
 });

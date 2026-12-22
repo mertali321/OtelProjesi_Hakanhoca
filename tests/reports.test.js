@@ -252,11 +252,11 @@ function createFakePool({
       toplam_tutar: '15000.00',
       baslangic_zamani: new Date('2026-04-15T10:02:00.000Z'),
       bitis_zamani: new Date('2026-04-15T10:02:00.000Z'),
-      son_gorulme_zamani: null,
+      son_gorulme_zamani: new Date('2026-04-15T10:07:30.000Z'),
       kalan_tekil_saniye: 0,
       odadaki_aktif_bakan_sayisi: 2,
-      izin_verilen_bakan_kotasi: 1,
-      kilit_durumu: 'Secildi_OdemeBekliyor',
+      izin_verilen_bakan_kotasi: 2,
+      kilit_durumu: 'Kademeli_OrtakHavuz',
     },
   ],
   monthlyHandler = null,
@@ -284,7 +284,7 @@ function createFakePool({
         return [roomStatus.map((row) => ({ ...row })), []];
       }
 
-      if (/FROM RezervasyonTutma AS h/i.test(normalized)) {
+      if (/FROM vw_secili_odeme_bekleyen_odalar/i.test(normalized)) {
         return [activeHolds.map((row) => ({ ...row })), []];
       }
 
@@ -481,16 +481,14 @@ test('GET /api/v1/reports/active-holds enforces staff roles and returns mapped a
     allowedViewers: 1,
     lockStatus: 'Secildi_OdemeBekliyor',
   });
-  assert.equal(receptionBody.items[1].lockStatus, 'Secildi_OdemeBekliyor');
+  assert.equal(receptionBody.items[1].lockStatus, 'Kademeli_OrtakHavuz');
   assert.equal(receptionBody.items[1].activeViewers, 2);
-  assert.equal(receptionBody.items[1].allowedViewers, 1);
+  assert.equal(receptionBody.items[1].allowedViewers, 2);
   assert.match(
     pool.calls[0].sql,
-    /h\.bitis_zamani > UTC_TIMESTAMP\(6\)/i,
+    /FROM vw_secili_odeme_bekleyen_odalar/i,
   );
-  assert.match(pool.calls[0].sql, /other\.giris_tarihi < h\.cikis_tarihi/);
-  assert.match(pool.calls[0].sql, /other\.cikis_tarihi > h\.giris_tarihi/);
-  assert.doesNotMatch(pool.calls[0].sql, /vw_secili_odeme_bekleyen_odalar|h\.son_gorulme_zamani/);
+  assert.match(pool.calls[0].sql, /ORDER BY baslangic_zamani ASC, oda_numarasi ASC/i);
 
   const managerRes = await requestApi(baseUrl, '/api/v1/reports/active-holds', {
     token: TOKENS.manager,

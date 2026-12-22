@@ -49,21 +49,68 @@ Uygulama dosyalarının önemli bir bölümü yerel çalışma dizininde ve Git 
 
 ## Aktif çalışma ve devir kaydı
 
-### 23 Aralık 2026 · Yerel Docker Çalıştırma ve Booking Görsel Yenilemesi
+### 16 Aralık 2026 · 11:25 Gece Swarm İyileştirme Turu (`ui-polish`, `code-simplifier`, `qa-check`)
 
-- **Yerel Ortam (Docker Desktop, `3003` portu):** `otelprojesi_hakanhoca-db-1` (`mysql:8.4`, `DB_SEED_DEMO=1`, `sql/01`–`sql/11`) ve `otelprojesi_hakanhoca-app-1` (`ONLINE_BOOKING_ENABLED=1`, `PORT=3003`) sağlıklı (`healthy`) çalışıyor. `127.0.0.1:3000` portu önceden açık olan `PID 15468` `node --env-file-if-exists=.env src/server.js` süreci tarafından tutulduğu için dokunulmadı; uygulama `http://127.0.0.1:3003` üzerinde açıldı (`/booking/`, `/panel/`, `/panel/rooms/`, `/api/v1/health/ready` → `200`).
-- **Değişen Dosyalar (yalnızca görsel tasarım):**
-  - `public/booking/index.html` — hero güven listesi (`.hero-highlights`), tarih/kişi açıklama metni (`.hero-search-caption`), segment arama alanı sınıfları (`.search-field`) ve `Müsait Odalar` üst başlık grubu. Tüm form `id`/`name`/`type`/`min`/`max`/`value`/`required` attribute'ları ve buton metinleri birebir korundu.
-  - `public/booking/booking.css` — `DESIGN.md` paleti korunarak modern Akdeniz editoryal tasarım: buzlu cam üst çubuk, ayraçlı segment arama çubuğu, eşit oranlı oda görselleri, sağda fiyat + `Bu Oda Türünü Seç` aksiyon sütunu, `#showcase-rooms` masaüstünde `3+2` ve `#showcase-services` `5×2` yatay kart düzeni, `<=960px` tablet tek sütunlu `.booking-layout`, `<=720px` kompakt 2 satırlı mobil üst çubuk.
-  - `public/booking/booking.js`, backend, API ve SQL dosyaları **değiştirilmedi**.
-- **Doğrulama:**
-  - `npm test`: **179 geçti, 0 başarısız, 3 koşullu atlandı** (182 toplam, `2328.8941 ms`).
-  - `docker compose up --build -d --wait app` (Docker Desktop, `PORT=3003`, `ONLINE_BOOKING_ENABLED=1`) → `healthy`.
-  - Chrome canlı doğrulama (`http://127.0.0.1:3003/booking/`): `1280×800`, `768×1024`, `390×844` görünümleri **PASS** (yatay taşma gözlenmedi); `Yetişkin=2` arama ve `Deluxe Deniz Manzaralı Oda` seçimi (`Seçildi`, `#services-section`, `#selection`, `#estimate` `₺2.187,50`) canlı API ve gerçek MySQL üzerinde doğrulandı.
-- **Kalan / İsteğe Bağlı İşler:**
-  - `768px` tablette `#showcase-rooms` 5. kartı tek başına 3. satırda duruyor (isteğe bağlı `grid-column: 1 / -1`).
-  - Önceden var olan `/favicon.ico` `404` ve DevTools form uyarıları (akışı etkilemiyor).
-  - Personel paneli girişi için `yonetici`/`resepsiyon` parolaları bu yeni Docker Desktop volume'ünde atanmadı; `scripts/set-demo-staff-password.mjs` WSL Ubuntu beklediği için Docker Desktop üzerinde `docker compose exec` ile güncellenmelidir.
+- **Yapılan 2 Küçük İyileştirme:**
+  - `public/styles.css` (`.table-compact thead th` için `position: sticky; top: 0; z-index: 1; box-shadow: inset 0 -1px 0 var(--color-divider);`; satır 625–630).
+  - `src/models/seasonPriceModel.js` (`create` ve `update` metotlarındaki tekrarlanan transaction aç/commit/rollback/release yaşam döngüsünün `withTransaction(pool, operation)` yardımcısında tekilleştirilmesi ve `created`/`updated` ara değişkenlerinin kaldırılması; satır 90–104 ve 158–254).
+- **Doğrulama ve Kalan Küçük Adım:** `node --check` (75 JS dosyası, 0 hata) ve `npm test` (**180 geçti, 0 başarısız, 3 koşullu atlandı**, 183 toplam, `2904.1813 ms`) geçti; `sql/01`–`sql/09` değişmedi. `docs/GECE_IYILESTIRME_GUNLUGU.md` içine 2 yeni **Sabah Onayına SQL / Trigger Önerisi** eklendi (`Rezervasyon` günlük giriş/çıkış indeksleri + sargable `durum` ve `RezervasyonTutma` `etkin_bitis_zamani` üretilmiş sütun/indeks). `3003` Docker demosu sandbox `Wsl/E_ACCESSDENIED` ve `BypassSandbox` izin reddi nedeniyle güncellenemedi; bu turun değişikliklerinin 3003'e yansıması için `wsl -d Ubuntu -u root -- env PORT=3003 DB_SEED_DEMO=1 ONLINE_BOOKING_ENABLED=1 docker compose -p otel-booking-mxa7v8yg -f /mnt/c/Users/MertAliAlbayrak/Desktop/DataBaseHakanHoca/compose.yaml up --build -d --wait` çalıştırılmalıdır.
+
+### 15 Aralık 2026 · 10:00 Gece Swarm İyileştirme Turu (`ui-polish`, `code-simplifier`, `qa-check`)
+
+- **Yapılan 2 Küçük İyileştirme:**
+  - `public/styles.css` (`.modal-header` için `flex-wrap: wrap;` ve `gap: var(--space-sm) var(--space-md);`, `@media (max-width: 640px)` altında `.modal` `padding: var(--space-md)`, `.login-card` `padding: var(--space-lg)` ve `.login-return a` `min-height: 44px`; satır 677–684 ve 773–786).
+  - `src/services/customerAuthService.js` (5 manuel `createAppError('VALIDATION_ERROR', ..., 400)` çağrısının `validationError(...)` ile, nesne kontrolünün `isPlainObject(body)` ile ve çift `value.trim()` çağrısının tek `trimmed` değişkeniyle sadeleştirilmesi; satır 1–42 ve 67–71).
+- **Doğrulama ve Kalan Küçük Adım:** `node --check` (75 JS dosyası, 0 hata) ve `npm test` (**180 geçti, 0 başarısız, 3 koşullu atlandı**, 183 toplam, `5808.6077 ms`) geçti; `sql/01`–`sql/09` değişmedi. `docs/GECE_IYILESTIRME_GUNLUGU.md` içine 2 yeni **Sabah Onayına SQL / Trigger Önerisi** eklendi (`rezervasyon_cakisma_insert`/`update` aktif `Konaklama` çakışma kontrolü ve `TemizlikKaydi` tamamlanma zamanı `CHECK` + açık temizlik indeksi). `3003` Docker demosu sandbox `Wsl/E_ACCESSDENIED` ve `BypassSandbox` izin reddi nedeniyle güncellenemedi; bu turun değişikliklerinin 3003'e yansıması için `wsl -d Ubuntu -u root -- env PORT=3003 DB_SEED_DEMO=1 ONLINE_BOOKING_ENABLED=1 docker compose -p otel-booking-mxa7v8yg -f /mnt/c/Users/MertAliAlbayrak/Desktop/DataBaseHakanHoca/compose.yaml up --build -d --wait` çalıştırılmalıdır.
+
+### 15 Aralık 2026 · 09:00 Gece Swarm İyileştirme Turu (`ui-polish`, `code-simplifier`, `qa-check`)
+
+- **Yapılan 2 Küçük İyileştirme:**
+  - `public/booking/booking.css` (`.service-category-badge` kuralına `align-self: flex-start;` eklendi; satır 466–477).
+  - `src/controllers/authController.js` (`validateCredentials` içindeki elle yazılmış nesne ve hata bloğunun `isPlainObject` ve `createAppError` ile tekilleştirilmesi; satır 1–16).
+- **Doğrulama ve Kalan Küçük Adım:** `node --check` (75 JS dosyası, 0 hata) ve `npm test` (**180 geçti, 0 başarısız, 3 koşullu atlandı**, 183 toplam, `2689.1937 ms`) geçti; `sql/01`–`sql/09` değişmedi. `docs/GECE_IYILESTIRME_GUNLUGU.md` içine 2 yeni **Sabah Onayına SQL / Trigger Önerisi** eklendi (`Odeme(odeme_durumu, odeme_zamani, tutar)` kapsayıcı gelir indeksi ve `Rezervasyon(oda_id, durum, giris_tarihi, cikis_tarihi)` çakışma indeksi + sargable `durum` koşulu). `3003` Docker demosu sandbox `Wsl/E_ACCESSDENIED` ve `BypassSandbox` izin reddi nedeniyle güncellenemedi; bu turun değişikliklerinin 3003'e yansıması için `wsl -d Ubuntu -u root -- env PORT=3003 DB_SEED_DEMO=1 ONLINE_BOOKING_ENABLED=1 docker compose -p otel-booking-mxa7v8yg -f /mnt/c/Users/MertAliAlbayrak/Desktop/DataBaseHakanHoca/compose.yaml up --build -d --wait` çalıştırılmalıdır.
+
+### 15 Aralık 2026 · 08:00 Gece Swarm İyileştirme Turu (`ui-polish`, `code-simplifier`, `qa-check`)
+
+- **Yapılan 2 Küçük İyileştirme:**
+  - `public/styles.css` (`.skip-link` kuralına `display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; box-shadow: 0 10px 24px rgba(24, 34, 30, 0.2);` eklendi; satır 61–76).
+  - `src/services/authService.js` (`login` ve `authenticate` içindeki 3 manuel `new Error` + `error.code` bloğunun `createAppError` ile tekilleştirilmesi; satır 3, 24, 40, 46).
+- **Doğrulama ve Kalan Küçük Adım:** `node --check` (75 JS dosyası, 0 hata) ve `npm test` (**180 geçti, 0 başarısız, 3 koşullu atlandı**, 183 toplam, `2634.6516 ms`) geçti; `sql/01`–`sql/09` değişmedi. `docs/GECE_IYILESTIRME_GUNLUGU.md` içine 2 yeni **Sabah Onayına SQL / Trigger Önerisi** eklendi (`Oda(oda_tipi_id, durum, kat, oda_numarasi)` bileşik indeksi ve `Personel` `CHECK` kısıtları + `(aktif_mi, departman)` indeksi). `3003` Docker demosu sandbox `Wsl/E_ACCESSDENIED` ve `BypassSandbox` izin reddi nedeniyle güncellenemedi; bu turun değişikliklerinin 3003'e yansıması için `wsl -d Ubuntu -u root -- env PORT=3003 DB_SEED_DEMO=1 ONLINE_BOOKING_ENABLED=1 docker compose -p otel-booking-mxa7v8yg -f /mnt/c/Users/MertAliAlbayrak/Desktop/DataBaseHakanHoca/compose.yaml up --build -d --wait` çalıştırılmalıdır.
+
+### 15 Aralık 2026 · 07:00 Gece Swarm İyileştirme Turu (`ui-polish`, `code-simplifier`, `qa-check`)
+
+- **Yapılan 2 Küçük İyileştirme:**
+  - `public/booking/booking.css` (`.skip-link` beyaz zeminden `var(--primary)` zemin, `var(--surface)` metin, `44px` yükseklik ve `var(--shadow-float)` gölgeye geçirildi; satır 724–740).
+  - `src/models/reservationModel.js` (`approve` içinde `assertRoomBookable` sonrası erişilemez mükerrer `Tadilatta`/`Arizali` ve kapasite kontrolü bloğunun kaldırılması, -4 net satır).
+- **Doğrulama ve Kalan Küçük Adım:** `node --check` (75 JS dosyası, 0 hata) ve `npm test` (**180 geçti, 0 başarısız, 3 koşullu atlandı**, 183 toplam, `2613.393 ms`) geçti; `sql/01`–`sql/09` değişmedi. `docs/GECE_IYILESTIRME_GUNLUGU.md` içine 2 yeni **Sabah Onayına SQL / Trigger Önerisi** eklendi (`SezonFiyati` tarih/fiyat `CHECK` + bileşik indeks ve kara listedeki misafir için `Rezervasyon`/`Konaklama` `BEFORE INSERT` engeli). `3003` Docker demosu sandbox `Wsl/E_ACCESSDENIED` ve `BypassSandbox` izin reddi nedeniyle güncellenemedi; bu turun değişikliklerinin 3003'e yansıması için `wsl -d Ubuntu -u root -- env PORT=3003 DB_SEED_DEMO=1 ONLINE_BOOKING_ENABLED=1 docker compose -p otel-booking-mxa7v8yg -f /mnt/c/Users/MertAliAlbayrak/Desktop/DataBaseHakanHoca/compose.yaml up --build -d --wait` çalıştırılmalıdır.
+
+### 15 Aralık 2026 · 06:00 Gece Swarm İyileştirme Turu (`ui-polish`, `code-simplifier`, `qa-check`)
+
+- **Yapılan 2 Küçük İyileştirme:**
+  - `public/rooms/rooms-panel.css` (`.checkbox-item input[type="checkbox"]` boyutu `18px x 18px`, `accent-color: var(--color-primary);` ve `cursor: pointer;` olarak güncellendi; satır 217–223).
+  - `src/models/stayModel.js` (`toNullableNumber` yardımcısıyla `mapExtraService`, `mapStay`, `mapPayment`, `mapCheckoutResult` ve `createPayment` içindeki 7 tekrarlı boş bırakılabilir sayısal dönüşümün tekilleştirilmesi, satır 64–66, 78, 90, 145–163, 732; `769` satır).
+- **Doğrulama ve Kalan Küçük Adım:** `node --check` (75 JS dosyası, 0 hata) ve `npm test` (**180 geçti, 0 başarısız, 3 koşullu atlandı**, 183 toplam, `2774.0938 ms`) geçti; `sql/01`–`sql/09` değişmedi. `docs/GECE_IYILESTIRME_GUNLUGU.md` içine 2 yeni **Sabah Onayına SQL / Trigger Önerisi** eklendi (`KonaklamaHizmeti` pozitif `adet`/`birim_fiyat` `CHECK` kısıtları ve `Rezervasyon` `toplam_tutar`/`on_odeme_tutari` `CHECK` kısıtı). `3003` Docker demosu sandbox `Wsl/E_ACCESSDENIED` ve `BypassSandbox` izin reddi nedeniyle güncellenemedi; bu turun değişikliklerinin 3003'e yansıması için `wsl -d Ubuntu -u root -- env PORT=3003 DB_SEED_DEMO=1 ONLINE_BOOKING_ENABLED=1 docker compose -p otel-booking-mxa7v8yg -f /mnt/c/Users/MertAliAlbayrak/Desktop/DataBaseHakanHoca/compose.yaml up --build -d --wait` çalıştırılmalıdır.
+
+### 15 Aralık 2026 · 05:00 Gece Swarm İyileştirme Turu (`ui-polish`, `code-simplifier`, `qa-check`)
+
+- **Yapılan 2 Küçük İyileştirme:**
+  - `public/booking/booking.css` (`.section-header`, `.hold-header` ve `.showcase-title-row` kurallarına `flex-wrap: wrap;` eklendi; satır 291, 547 ve 663).
+  - `src/controllers/extraServiceController.js` (`assertRequestBody` ve `parseExtraServiceId` yardımcılarıyla tekrarlanan gövde ve 2 adet kimlik doğrulama çağrısının tekilleştirilmesi, 120 → 127 satır).
+- **Doğrulama ve Kalan Küçük Adım:** `node --check` (75 JS dosyası, 0 hata) ve `npm test` (**180 geçti, 0 başarısız, 3 koşullu atlandı**, 183 toplam, `2630.1112 ms`) geçti; `sql/01`–`sql/09` değişmedi. `docs/GECE_IYILESTIRME_GUNLUGU.md` içine 2 yeni **Sabah Onayına SQL / Trigger Önerisi** eklendi (`OdaTipi` pozitif kapasite/yatak/metrekare/varsayılan fiyat `CHECK` kısıtları ve `Konaklama`/`TemizlikKaydi` zaman sıralaması `CHECK` kısıtları). `3003` Docker demosu sandbox `Wsl/E_ACCESSDENIED` ve `BypassSandbox` izin reddi nedeniyle güncellenemedi; bu turun değişikliklerinin 3003'e yansıması için `wsl -d Ubuntu -u root -- env PORT=3003 DB_SEED_DEMO=1 ONLINE_BOOKING_ENABLED=1 docker compose -p otel-booking-mxa7v8yg -f /mnt/c/Users/MertAliAlbayrak/Desktop/DataBaseHakanHoca/compose.yaml up --build -d --wait` çalıştırılmalıdır.
+
+### 15 Aralık 2026 · 04:00 Gece Swarm İyileştirme Turu (`ui-polish`, `code-simplifier`, `qa-check`)
+
+- **Yapılan 2 Küçük İyileştirme:**
+  - `public/styles.css` (satır 521–530'a `.checkbox-field input[type="checkbox"]` `18px`, `accent-color: var(--color-primary)`, `cursor: pointer` ve `.checkbox-field label` `cursor: pointer`; satır 817–820 `@media (max-width: 640px)` altında `.checkbox-field` `min-height: 44px; padding-top: 0;` eklendi).
+  - `src/services/bookingService.js` (`positiveId` ve `optionalId` yardımcılarıyla 6 tekrarlı `integer(..., null, 1, 2147483647)` kimlik doğrulaması ve `validateBookingInput` içindeki çift `data.roomTypeId` atamasının tekilleştirilmesi, satır 29–98).
+- **Doğrulama ve Kalan Küçük Adım:** `node --check` (75 JS dosyası, 0 hata) ve `npm test` (**180 geçti, 0 başarısız, 3 koşullu atlandı**, 183 toplam, `2690.9657 ms`) geçti; `sql/01`–`sql/09` değişmedi. `docs/GECE_IYILESTIRME_GUNLUGU.md` içine 2 yeni **Sabah Onayına SQL / Trigger Önerisi** eklendi (`findTodayArrivals` `OR` dalının `UNION ALL` ile ayrılması + `Konaklama(fiili_giris_zamani)` indeksi ve `EkHizmet` `CHECK` kısıtı + `Misafir` `tc_kimlik_no`/`pasaport_no` `UNIQUE` indeksleri). `3003` Docker demosu sandbox `Wsl/E_ACCESSDENIED` ve `BypassSandbox` izin reddi nedeniyle güncellenemedi; bu turun değişikliklerinin 3003'e yansıması için `wsl -d Ubuntu -u root -- env PORT=3003 DB_SEED_DEMO=1 ONLINE_BOOKING_ENABLED=1 docker compose -p otel-booking-mxa7v8yg -f /mnt/c/Users/MertAliAlbayrak/Desktop/DataBaseHakanHoca/compose.yaml up --build -d --wait` çalıştırılmalıdır.
+
+### 15 Aralık 2026 · 03:00 Gece Swarm İyileştirme Turu (`ui-polish`, `code-simplifier`, `qa-check`)
+
+- **Yapılan 2 Küçük İyileştirme:**
+  - `public/booking/booking.css` (satır 71'e `.secondary[aria-pressed="true"]:hover:enabled` eklenerek `#show-login` / `#show-register` etkin sekme hover kontrastının korunması).
+  - `src/services/seasonPriceService.js` (`withRoomTypeCheck(operation)` yardımcısıyla `createSeasonPrice` ve `updateSeasonPrice` içindeki tekrarlanan `ER_NO_REFERENCED_ROW_2` / `errno 1452` `404` dönüşümünün tekilleştirilmesi, 44 → 40 satır, -4 net satır).
+- **Doğrulama ve Kalan Küçük Adım:** `node --check` (75 JS dosyası, 0 hata) ve `npm test` (**180 geçti, 0 başarısız, 3 koşullu atlandı**, 183 toplam, `2685.5792 ms`) geçti; `sql/01`–`sql/09` değişmedi. `docs/GECE_IYILESTIRME_GUNLUGU.md` içine 2 yeni **Sabah Onayına SQL / Trigger Önerisi** eklendi (`tutma_onayli_guncelleme` için `sql/10` zaman damgaları ve `KonaklamaHizmeti` `BEFORE UPDATE`/`BEFORE DELETE` kapalı konaklama trigger'ları). `3003` Docker demosu sandbox `Wsl/E_ACCESSDENIED` ve `BypassSandbox` izin reddi nedeniyle güncellenemedi; bu turun değişikliklerinin 3003'e yansıması için `wsl -d Ubuntu -u root -- env PORT=3003 DB_SEED_DEMO=1 ONLINE_BOOKING_ENABLED=1 docker compose -p otel-booking-mxa7v8yg -f /mnt/c/Users/MertAliAlbayrak/Desktop/DataBaseHakanHoca/compose.yaml up --build -d --wait` çalıştırılmalıdır.
 
 ### 7 Aralık 2026 · 10:00 Gece Swarm İyileştirme Turu (`ui-polish`, `code-simplifier`, `qa-check`)
 

@@ -2,6 +2,7 @@ import { pbkdf2, randomBytes } from 'node:crypto';
 import { promisify } from 'node:util';
 import { verifyPassword } from '../utils/password.js';
 import { createAppError } from '../utils/errors.js';
+import { isPlainObject, validationError } from '../utils/validators.js';
 import { TOKEN_TTL_SECONDS, createAccessToken, verifyAccessToken } from '../utils/token.js';
 
 const deriveKey = promisify(pbkdf2);
@@ -9,31 +10,32 @@ const passwordIterations = 600000;
 export const CUSTOMER_TOKEN_AUDIENCE = 'otel-customer-api';
 
 function validateObject(body, fields) {
-  if (!body || typeof body !== 'object' || Array.isArray(body)
+  if (!isPlainObject(body)
       || Object.keys(body).length !== fields.length
       || !fields.every((field) => Object.hasOwn(body, field))) {
-    throw createAppError('VALIDATION_ERROR', `Yalnızca ${fields.join(', ')} alanlarını gönderin.`, 400);
+    throw validationError(`Yalnızca ${fields.join(', ')} alanlarını gönderin.`);
   }
 }
 
 function requiredText(value, name, minimum, maximum) {
-  if (typeof value !== 'string' || value.trim().length < minimum || value.trim().length > maximum) {
-    throw createAppError('VALIDATION_ERROR', `${name} ${minimum} ile ${maximum} karakter arasında olmalıdır.`, 400);
+  const trimmed = typeof value === 'string' ? value.trim() : '';
+  if (typeof value !== 'string' || trimmed.length < minimum || trimmed.length > maximum) {
+    throw validationError(`${name} ${minimum} ile ${maximum} karakter arasında olmalıdır.`);
   }
-  return value.trim();
+  return trimmed;
 }
 
 function validateUsername(value) {
   const username = requiredText(value, 'username', 3, 50);
   if (!/^[a-zA-Z0-9_.-]+$/.test(username)) {
-    throw createAppError('VALIDATION_ERROR', 'username yalnızca harf, rakam, nokta, alt çizgi ve tire içerebilir.', 400);
+    throw validationError('username yalnızca harf, rakam, nokta, alt çizgi ve tire içerebilir.');
   }
   return username;
 }
 
 function validatePassword(value, minimum, maximum) {
   if (typeof value !== 'string' || value.length < minimum || value.length > maximum) {
-    throw createAppError('VALIDATION_ERROR', `password ${minimum} ile ${maximum} karakter arasında olmalıdır.`, 400);
+    throw validationError(`password ${minimum} ile ${maximum} karakter arasında olmalıdır.`);
   }
   return value;
 }
@@ -65,7 +67,7 @@ export function createCustomerAuthService({ model, jwtSecret }) {
       const phone = requiredText(body.phone, 'phone', 5, 20);
       const email = requiredText(body.email, 'email', 3, 100);
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        throw createAppError('VALIDATION_ERROR', 'Geçerli bir email adresi gönderin.', 400);
+        throw validationError('Geçerli bir email adresi gönderin.');
       }
 
       // Her hesap için rastgele tuz üretilir, pahalı türetme Node.js işçi havuzunda çalışır.

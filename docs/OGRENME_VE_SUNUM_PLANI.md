@@ -22,7 +22,7 @@ Proje büyüdükçe her dosyayı satır satır ezberlemeye çalışmak hem yoruc
 | **Parametreli SQL (`?`) ve SQL Injection koruması:** `pool.execute(sql, [params])` ile değerlerin neden sorgu metnine birleştirilmediği. | Her `SELECT` sorgusunun tüm alias (takma ad) isimleri. |
 | **Express 4 katmanlı akış (`route → controller → service → model`):** Bir HTTP isteğinin nereden girip MySQL'e nasıl ulaştığı; `/booking` uçlarında doğrulamanın neden doğrudan `bookingService.js` içinde olduğu. | `helmet()`'in ürettiği tüm HTTP güvenlik başlıklarının adları. |
 | **Kimlik doğrulama & yetki:** PBKDF2 hash doğrulaması (`bcrypt` yok), JWT (`HS256`, 900 sn), `Yonetici` vs `Resepsiyon` vs müşteri (`audience` ayrımı). | `crypto.pbkdf2` veya `jsonwebtoken` kütüphanesinin iç algoritması. |
-| **Mutlak 5 dakikalık tek tutma (`allowedViewers = 1`):** Heartbeat'in yalnız `son_gorulme_zamani` güncelleyip `bitis_zamani`'nı **uzatmaması**, `409` vs `410` farkı. | `public/app.js` ve `public/booking/booking.js` içindeki 900+ satır DOM/CSS kodu. |
+| **5 dakikalık kademeli kilit (`1 → 2 → 3 → 4 ...`):** En eski aktif tutmaya göre her 5 dk'da bakan kotasının +1 artması (`1 + FLOOR(gecen_sn / 300)`), 20 sn heartbeat / 45 sn ayrılma düşüşü, `409` vs `410` farkı. | `public/app.js` ve `public/booking/booking.js` içindeki 900+ satır DOM/CSS kodu. |
 
 ---
 
@@ -66,7 +66,7 @@ Her gün 1,5–2 saat ayırarak 6 günde projeyi baştan sona hakimiyetle anlata
 1. `src/models/roomInventory.js`:
    - `withInventoryTransaction`: `SET TRANSACTION ISOLATION LEVEL READ COMMITTED`, `BEGIN / COMMIT / ROLLBACK`, deadlock (`1213`) durumunda 1 kez yeniden deneme.
    - `lockRoom`: `SELECT ... FROM Oda AS o JOIN OdaTipi ... WHERE o.oda_id = ? FOR UPDATE OF o`.
-   - `assertRoomBookable` ve `getRoomHoldQuota`: Yarı-açık tarih çakışması ve `allowedViewers = 1` kuralı.
+   - `assertRoomBookable` ve `getRoomHoldQuota`: Yarı-açık tarih çakışması ve 5 dk kademeli kota (`1 + FLOOR(gecen_sn / 300)`) kuralı.
 2. `sql/06_tetikleyiciler.sql`:
    - Çakışma ve tutarlılık trigger'ları: `rezervasyon_cakisma_insert`, `rezervasyon_cakisma_update`, `konaklama_baglama_insert`, `konaklama_baglama_update`, `konaklama_aktif_silme`, `kullanici_kimlik_insert/update`.
    - Denetim kaydı (audit) trigger'ları: `trg_rezervasyon_log_ai/au/ad` ve `trg_odeme_log_ai/au/ad` (`JSON_OBJECT` ile `once`/`sonra` kaydı).
@@ -199,9 +199,9 @@ Sözlü sınavda hoca genellikle "Nasıl yaptın?" değil, **"Peki şu uç durum
 - **Kısa Cevap:** Kesinlikle hayır; bir veritabanı satır kilidini dakikalarca tutmak bağlantı havuzunu ve tüm sistemi kilitler. `FOR UPDATE OF o` satır kilidi yalnızca birkaç milisaniye, yani `RezervasyonTutma` kaydı yazılıp `COMMIT` edilene kadar sürer. 5 dakikalık pencere tablodaki mutlak `bitis_zamani = UTC_TIMESTAMP(6) + INTERVAL 5 MINUTE` sütununda yaşar.
 - **Göstereceğin Kanıt:** `src/models/roomInventory.js` (8. satır yorumu ve `withInventoryTransaction`) + `src/models/bookingModel.js` (`createHold` içindeki `INSERT INTO RezervasyonTutma`).
 
-### Soru 3: *"Müşteri sayfayı açık tutup sürekli heartbeat atarsa odayı sonsuza kadar elinde tutabilir mi?"*
-- **Kısa Cevap:** Hayır. Tarayıcı her 20 saniyede bir `POST /api/v1/booking/holds/:id/heartbeat` gönderir ama bu uç **yalnızca `son_gorulme_zamani`** sütununu günceller; ilk oluşturulan `bitis_zamani` kesinlikle uzatılmaz. 5 dakika dolduğu anda (`bitis_zamani <= UTC_TIMESTAMP(6)`) hem heartbeat hem talep onayı `410 HOLD_EXPIRED` döner ve oda otomatik olarak yeni aramalara açılır.
-- **Göstereceğin Kanıt:** `src/models/bookingModel.js` (`touchActiveHold`, `heartbeat`, `ACTIVE_HOLD_FILTER`) ve `sql/10_kampanya_ek_hizmet_ve_kademeli_kilit.sql` (5. satır yorumu ve `vw_secili_odeme_bekleyen_odalar`).
+### Soru 3: *"Müşteri 5 dakika boyunca ödeme/onay yapmadan sayfayı açık tutarsa oda sonsuza kadar kilitli mi kalır?"*
+- **Kısa Cevap:** Hayır. İlk **0–5 dakika** boyunca oda yalnızca ilk seçen müşteriye ayrılır (`allowedViewers = 1`). Müşteri 5 dakikada tamamlamaz ama sitede kalmaya devam ederse (tarayıcı 20 sn'de bir `/heartbeat` ile `son_gorulme_zamani` günceller) tekil kilit kalkar ve en eski aktif tutmadan geçen her 5 dakikada bakan kişi kotası +1 artar (`5. dk → 2`, `10. dk → 3`, `15. dk → 4 ...`; formül: `1 + FLOOR(gecen_saniye / 300)`). Müşteriler sayfadan ayrılınca `pagehide` (`DELETE`) veya 45 saniye içinde heartbeat kesilmesiyle aktif bakan sayısı kendiliğinden azalır; talebi ilk gönderen odayı kazanır ve diğer açık tutmalar düşer.
+- **Göstereceğin Kanıt:** `src/models/roomInventory.js` (`getRoomHoldQuota`), `src/models/bookingModel.js` (`touchActiveHold`, `selectRoomForHold`, `submitRequest`) ve `sql/10_kampanya_ek_hizmet_ve_kademeli_kilit.sql` (`vw_secili_odeme_bekleyen_odalar`).
 
 ### Soru 4: *"Bir misafir 10 Mayıs sabahı çıkış yaparken başka bir misafir 10 Mayıs öğleden sonra aynı odaya girebilir mi? Tarih çakışmasını nasıl kontrol ediyorsunuz?"*
 - **Kısa Cevap:** Evet, girebilir. Otel tarih aralıklarını yarı-açık aralık (`[giris_tarihi, cikis_tarihi)`) olarak modelliyoruz. Çakışma formülümüz `mevcut.giris_tarihi < yeni.cikis_tarihi AND mevcut.cikis_tarihi > yeni.giris_tarihi` şeklindedir. `<=` veya `>=` kullanmadığımız için birinin çıkış günü diğerinin giriş günüyle eşit olduğunda çakışma sayılmaz.

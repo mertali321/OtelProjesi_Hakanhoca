@@ -8,7 +8,7 @@
   <script type="module" src="./booking.js"></script>
 </head>
 <body>
-  <a class="skip-link" href="#search-heading">Rezervasyon aramasına geç</a>
+  <a class="skip-link" href="#search-heading">Oda aramasına geç</a>
 
   <header class="site-header">
     <div class="header-inner">
@@ -20,18 +20,21 @@
         </span>
       </a>
 
-      <nav class="site-nav" aria-label="Sayfa içi gezinme">
-        <a href="#odalar-vitrin">Odalar</a>
-        <a href="#hizmetler-vitrin">Hizmetler</a>
-        <a href="#search-heading">Rezervasyon</a>
-        <a href="#account-heading">Hesabım</a>
+      <nav class="site-nav" aria-label="Ana gezinme">
+        <a href="./" aria-current="page">Odalar</a>
+        <a href="./rezervasyon.html" id="nav-reservation-link">Rezervasyon</a>
       </nav>
 
-      <a class="panel-link" href="/panel/">Personel Paneli</a>
+      <div class="header-actions">
+        <a id="header-login-link" class="btn-link secondary header-btn" href="./giris.html">Giriş Yap</a>
+        <span id="header-user-pill" class="header-user-pill" hidden></span>
+        <button id="header-logout-btn" type="button" class="secondary header-btn" hidden>Çıkış Yap</button>
+        <a class="panel-link" href="/panel/">Personel Paneli</a>
+      </div>
     </div>
   </header>
 
-  <section class="hero" aria-label="Zeytin &amp; Taş Butik Otel tanıtım ve arama">
+  <section class="hero" aria-label="Zeytin &amp; Taş Butik Otel tanıtım ve tarih araması">
     <div class="hero-media" aria-hidden="true">
       <img src="./images/hero-hotel.jpg" alt="" class="hero-image">
       <div class="hero-overlay"></div>
@@ -41,28 +44,20 @@
       <div class="hero-copy">
         <p class="hero-eyebrow">Akdeniz Taş Mimarisi · Butik Konaklama</p>
         <h1>Zeytin gölgesinde, denize açılan sakin bir sığınak.</h1>
-        <p class="hero-lead">Doğal kireçtaşı teraslar, el işçiliği keten dokular ve gün batımına bakan huzurlu odalarla kendinize özel bir Akdeniz molası planlayın.</p>
-        <ul class="hero-highlights" aria-label="Öne çıkan avantajlar">
-          <li>Doğrudan otel güvencesi</li>
-          <li>Seçili odalarda ücretsiz ikramlar</li>
-          <li>Esnek ön talep onayı</li>
-        </ul>
+        <p class="hero-lead">Doğal kireçtaşı teraslar, el işçiliği keten dokular ve gün batımına bakan huzurlu odaları tek tek keşfedin.</p>
       </div>
 
       <section class="hero-search-card" aria-labelledby="search-heading">
         <div class="hero-search-header">
-          <div class="hero-search-title-group">
-            <h2 id="search-heading" tabindex="-1">Tarih ve kişi seçimi</h2>
-            <p class="hero-search-caption">Konaklama aralığınızı seçin, güncel oda seçeneklerini ve paket fiyatlarını anında görün.</p>
-          </div>
-          <span class="gold-pill">En İyi Doğrudan Fiyat</span>
+          <h2 id="search-heading" tabindex="-1">Tarih ve kişi seçimi</h2>
+          <span class="gold-pill">Doğrudan Otel Güvencesi &amp; Ücretsiz İkramlar</span>
         </div>
-        <form id="search-form">
+        <form id="search-form" novalidate>
           <div class="search-grid">
-            <label class="search-field">Giriş tarihi<input id="check-in" name="checkIn" type="date" required></label>
-            <label class="search-field">Çıkış tarihi<input id="check-out" name="checkOut" type="date" required></label>
-            <label class="search-field search-field-compact">Yetişkin<input name="adults" type="number" min="1" max="20" value="1" required></label>
-            <label class="search-field search-field-compact">Çocuk<input name="children" type="number" min="0" max="20" value="0" required></label>
+            <label>Giriş tarihi<input id="check-in" name="checkIn" type="date" required></label>
+            <label>Çıkış tarihi<input id="check-out" name="checkOut" type="date" required></label>
+            <label>Yetişkin<input id="adults-input" name="adults" type="number" min="1" max="20" value="1" required></label>
+            <label>Çocuk<input id="children-input" name="children" type="number" min="0" max="20" value="0" required></label>
           </div>
           <div class="search-actions">
             <button id="search-button" type="submit" class="primary">Müsait odaları göster</button>
@@ -76,124 +71,23 @@
     <noscript><p class="notice error">Rezervasyon işlemleri için tarayıcınızda JavaScript'i etkinleştirin.</p></noscript>
     <div id="feedback" class="notice" role="status" aria-live="polite" hidden></div>
 
-    <div class="booking-layout">
-      <div class="main-column">
-        <section class="surface results-surface" aria-labelledby="availability-results-heading">
-          <div class="section-header results-header">
-            <div class="section-heading-group">
-              <p class="section-eyebrow">Konaklama Seçenekleri</p>
-              <h2 id="availability-results-heading">Müsait Odalar</h2>
-            </div>
-            <span class="badge-gold">Doğrudan rezervasyon</span>
-          </div>
-          <p id="search-summary" class="muted search-summary-bar">Arama yaptığınızda müsait odalar burada görünür.</p>
-          <div id="rooms" class="room-list" aria-live="polite"></div>
-        </section>
-
-        <section id="services-section" class="surface" aria-labelledby="services-heading" hidden>
-          <h2 id="services-heading">Konaklamanıza ekleyin</h2>
-          <p class="muted">İstediğiniz hizmetin adedini seçebilirsiniz.</p>
-          <div id="services" class="service-list"></div>
-        </section>
-
-        <section class="surface" aria-labelledby="account-heading">
-          <div class="section-header">
-            <h2 id="account-heading">Müşteri hesabı</h2>
-            <button id="logout-button" type="button" class="secondary" hidden>Çıkış yap</button>
-          </div>
-          <p id="account-status" class="muted">Rezervasyon talebi göndermek ve durumunu görmek için giriş yapın.</p>
-          <div id="account-forms">
-            <div class="account-switch" role="group" aria-label="Hesap işlemi">
-              <button id="show-login" type="button" class="secondary" aria-pressed="true">Giriş yap</button>
-              <button id="show-register" type="button" class="secondary" aria-pressed="false">Hesap oluştur</button>
-            </div>
-            <form id="login-form" class="form-stack">
-              <label>Kullanıcı adı<input name="username" autocomplete="username" minlength="3" maxlength="50" pattern="[a-zA-Z0-9_.\-]+" title="Harf, rakam, nokta, alt çizgi veya tire kullanın." required></label>
-              <label>Parola<input name="password" type="password" autocomplete="current-password" maxlength="1024" required></label>
-              <button id="login-button" type="submit" class="primary">Giriş yap</button>
-            </form>
-            <form id="register-form" class="form-stack" hidden>
-              <div class="pair">
-                <label>Ad<input name="firstName" autocomplete="given-name" maxlength="50" required></label>
-                <label>Soyad<input name="lastName" autocomplete="family-name" maxlength="50" required></label>
-              </div>
-              <label>Telefon<input name="phone" type="tel" autocomplete="tel" minlength="5" maxlength="20" required></label>
-              <label>E-posta<input name="email" type="email" autocomplete="email" maxlength="100" required></label>
-              <label>Kullanıcı adı<input name="username" autocomplete="username" minlength="3" maxlength="50" pattern="[a-zA-Z0-9_.\-]+" title="Harf, rakam, nokta, alt çizgi veya tire kullanın." required></label>
-              <label>Parola<input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" aria-describedby="password-help" required></label>
-              <p id="password-help" class="muted">8–128 karakter kullanın.</p>
-              <button id="register-button" type="submit" class="primary">Hesap oluştur</button>
-            </form>
-          </div>
-        </section>
-
-        <section id="history-section" class="surface" aria-labelledby="history-heading" hidden>
-          <div class="section-header">
-            <h2 id="history-heading">Rezervasyonlarım</h2>
-            <button id="refresh-history" type="button" class="secondary">Yenile</button>
-          </div>
-          <div id="history" class="history-list" aria-live="polite"></div>
-        </section>
-      </div>
-
-      <aside class="summary-column" aria-label="Rezervasyon özeti">
-        <section class="surface summary" aria-labelledby="selection-heading">
-          <h2 id="selection-heading">Seçiminiz</h2>
-          <div id="selection" aria-live="polite"><p class="muted">Devam etmek için müsait bir oda seçin.</p></div>
-          <p id="estimate" class="total" aria-live="polite" hidden></p>
-          <p id="estimate-note" class="muted" hidden>Ücretsiz paket hizmetleri dahil kesin tutar talep özetinde hesaplanır.</p>
-          <button id="hold-button" class="primary full-width" type="button" disabled>Talep Özetine Geç</button>
-        </section>
-
-        <section id="hold-section" class="surface hold" aria-labelledby="hold-heading" hidden>
-          <div class="hold-header">
-            <h2 id="hold-heading" tabindex="-1">Rezervasyon talebi</h2>
-            <span id="hold-status-badge" class="status-badge status-info">Seçiminiz ayrıldı</span>
-          </div>
-          <p class="muted">Seçiminiz için kalan süre</p>
-          <p id="hold-countdown" class="countdown" role="timer" aria-label="Seçiminiz için kalan süre">05:00</p>
-          <div id="hold-details"></div>
-          <p class="muted">Talebinizi gönderdikten sonra personel onayını Rezervasyonlarım bölümünden takip edebilirsiniz.</p>
-          <button id="submit-request-button" class="primary full-width" type="button">Rezervasyon Talebini Gönder</button>
-          <button id="abandon-button" class="secondary full-width" type="button">Seçimi Değiştir / Vazgeç</button>
-        </section>
-
-        <section id="receipt-section" class="surface receipt" aria-labelledby="receipt-heading" hidden>
-          <div class="hold-header">
-            <h2 id="receipt-heading" tabindex="-1">Talebiniz alındı</h2>
-            <span class="status-badge status-warning">Personel onayı bekliyor</span>
-          </div>
-          <div id="receipt-details"></div>
-          <p class="muted">Onay durumunu Rezervasyonlarım bölümünden takip edebilirsiniz.</p>
-        </section>
-      </aside>
-    </div>
-
-    <section id="odalar-vitrin" class="showcase-section" aria-labelledby="odalar-vitrin-heading">
-      <div class="showcase-header">
+    <section aria-labelledby="catalog-heading">
+      <div class="catalog-header">
         <div>
-          <p class="section-eyebrow">Oda Koleksiyonu</p>
-          <h2 id="odalar-vitrin-heading">Doğal taş ve keten dokulu odalar</h2>
+          <span class="step-label">Oda Koleksiyonu</span>
+          <h2 id="catalog-heading">Odanızı Seçin ve İnceleyin</h2>
+          <p id="search-summary" class="muted" tabindex="-1">Odalar yükleniyor…</p>
         </div>
-        <p class="muted showcase-intro">Her oda tipi kendi balkon veya teras düzeniyle gün ışığını içeri alır.</p>
+        <span class="badge-gold">Detaylar ve ek hizmetler her odanın kendi sayfasında</span>
       </div>
 
-      <div id="showcase-rooms" class="showcase-grid" aria-live="polite">
-        <p class="muted">Oda koleksiyonu yükleniyor…</p>
-      </div>
-    </section>
-
-    <section id="hizmetler-vitrin" class="showcase-section" aria-labelledby="hizmetler-vitrin-heading">
-      <div class="showcase-header">
-        <div>
-          <p class="section-eyebrow">Olanaklar &amp; Ek Hizmetler</p>
-          <h2 id="hizmetler-vitrin-heading">Konaklamanızı tamamlayan deneyimler</h2>
-        </div>
-        <p class="muted showcase-intro">Oda seçiminizin ardından dilediğiniz hizmeti rezervasyonunuza ekleyebilirsiniz.</p>
+      <div id="search-stale-hint" class="notice warning search-stale-hint" role="status" aria-live="polite" hidden>
+        <span>Tarih veya kişi sayısı değişti — güncel fiyat ve müsaitlik için yeniden arayın.</span>
+        <button id="refresh-search-button" type="button" class="secondary">Yeniden ara</button>
       </div>
 
-      <div id="showcase-services" class="showcase-grid" aria-live="polite">
-        <p class="muted">Hizmetler yükleniyor…</p>
+      <div id="rooms" class="room-gallery-grid" aria-live="polite">
+        <p class="muted">Oda seçenekleri yükleniyor…</p>
       </div>
     </section>
   </main>
@@ -205,8 +99,9 @@
         <p class="muted">Akdeniz mimarisiyle hazırlanmış online rezervasyon deneyimi · Otel Yönetim Sistemi</p>
       </div>
       <div class="footer-links">
-        <a href="#odalar-vitrin">Oda Koleksiyonu</a>
-        <a href="#hizmetler-vitrin">Hizmetler</a>
+        <a href="./">Odalar</a>
+        <a href="./rezervasyon.html">Rezervasyon</a>
+        <a href="./giris.html">Müşteri Girişi</a>
         <a href="/panel/">Personel Paneli</a>
       </div>
     </div>

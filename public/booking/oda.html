@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Oda Detayı — Zeytin &amp; Taş Butik Otel</title>
+  <link rel="stylesheet" href="./booking.css">
+  <script type="module" src="./oda.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#room-title">Oda detayına geç</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="./">
+        <span class="brand-mark" aria-hidden="true">ZT</span>
+        <span class="brand-text">
+          <strong class="brand-title">Zeytin &amp; Taş Butik Otel</strong>
+          <span class="brand-subtitle">Alaçatı · Akdeniz Kıyısı</span>
+        </span>
+      </a>
+
+      <nav class="site-nav" aria-label="Ana gezinme">
+        <a href="./" aria-current="page">Odalar</a>
+        <a href="./rezervasyon.html" id="nav-reservation-link">Rezervasyon</a>
+      </nav>
+
+      <div class="header-actions">
+        <a id="header-login-link" class="btn-link secondary header-btn" href="./giris.html">Giriş Yap</a>
+        <span id="header-user-pill" class="header-user-pill" hidden></span>
+        <button id="header-logout-btn" type="button" class="secondary header-btn" hidden>Çıkış Yap</button>
+        <a class="panel-link" href="/panel/">Personel Paneli</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <div class="breadcrumb-bar">
+      <a id="back-to-rooms" class="back-link" href="./">← Tüm Odalara Dön</a>
+      <nav id="room-switcher" class="room-switcher" aria-label="Diğer oda türleri"></nav>
+    </div>
+
+    <div id="feedback" class="notice" role="status" aria-live="polite" hidden></div>
+
+    <div id="room-detail-layout" class="detail-layout">
+      <div class="detail-main">
+        <section aria-label="Oda fotoğraf galerisi">
+          <div class="gallery-stage">
+            <img id="gallery-main-img" src="./images/room-standart.jpg" alt="Oda ana görseli">
+            <span id="gallery-caption" class="gallery-caption">Oda Görünümü</span>
+          </div>
+          <div id="gallery-thumbs" class="gallery-thumbs" role="group" aria-label="Oda fotoğrafları"></div>
+        </section>
+
+        <section class="surface" aria-labelledby="room-title">
+          <div id="room-campaign-wrap"></div>
+          <h1 id="room-title">Oda yükleniyor…</h1>
+          <p id="room-description" class="muted"></p>
+
+          <div id="room-specs-bar" class="room-specs-bar"></div>
+
+          <div id="room-included-wrap" hidden>
+            <h3>Bu Odaya Dahil Ücretsiz İkramlar</h3>
+            <div id="room-included-badges" class="included-badges"></div>
+          </div>
+
+          <h3 style="margin-top: 20px;">Oda Özellikleri ve Olanaklar</h3>
+          <ul id="room-highlights" class="highlights-list"></ul>
+        </section>
+
+        <section id="room-services-section" class="surface" aria-labelledby="room-services-heading">
+          <div class="section-header">
+            <div>
+              <span class="step-label">İsteğe Bağlı</span>
+              <h2 id="room-services-heading">Bu Odaya Ekleyebileceğiniz Ek Hizmetler</h2>
+            </div>
+            <button id="reset-services-button" type="button" class="secondary" hidden>Seçimleri sıfırla</button>
+          </div>
+          <p class="muted">İstediğiniz ek hizmetleri burada seçebilir veya doğrudan Rezervasyon sayfasında ekleyip çıkarabilirsiniz.</p>
+          <div id="room-services-list" class="service-list">
+            <p class="muted">Ek hizmetler yükleniyor…</p>
+          </div>
+        </section>
+      </div>
+
+      <aside class="detail-sidebar" aria-label="Tarih ve fiyat özeti">
+        <section class="surface summary-card" aria-labelledby="sidebar-heading">
+          <div class="section-header">
+            <div>
+              <span class="step-label">Konaklama Planı</span>
+              <h2 id="sidebar-heading">Fiyat &amp; Tarih</h2>
+            </div>
+            <span id="availability-pill" class="status-badge status-info">Kontrol ediliyor</span>
+          </div>
+
+          <form id="detail-date-form" class="form-stack" novalidate>
+            <div class="pair">
+              <label>Giriş<input id="detail-check-in" name="checkIn" type="date" required></label>
+              <label>Çıkış<input id="detail-check-out" name="checkOut" type="date" required></label>
+            </div>
+            <div class="pair">
+              <label>Yetişkin<input id="detail-adults" name="adults" type="number" min="1" max="20" value="1" required></label>
+              <label>Çocuk<input id="detail-children" name="children" type="number" min="0" max="20" value="0" required></label>
+            </div>
+            <button id="update-dates-btn" type="submit" class="secondary full-width">Tarih ve Fiyatı Güncelle</button>
+          </form>
+
+          <div id="detail-price-breakdown" style="margin-top: 18px;"></div>
+          <p id="detail-total" class="total" hidden></p>
+          <p id="detail-note" class="muted" style="font-size: .84rem;">Rezervasyon sayfasında tüm seçimlerinizi tek ekranda görüp onaylayabilirsiniz.</p>
+
+          <a id="proceed-reservation-btn" class="btn-link primary full-width" href="./rezervasyon.html">Rezervasyon Sayfasına Geç</a>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>Zeytin &amp; Taş Butik Otel</strong>
+        <p class="muted">Akdeniz mimarisiyle hazırlanmış online rezervasyon deneyimi · Otel Yönetim Sistemi</p>
+      </div>
+      <div class="footer-links">
+        <a href="./">Odalar</a>
+        <a href="./rezervasyon.html">Rezervasyon</a>
+        <a href="./giris.html">Müşteri Girişi</a>
+        <a href="/panel/">Personel Paneli</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

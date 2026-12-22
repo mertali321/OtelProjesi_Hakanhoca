@@ -11,30 +11,65 @@
 
   <!-- Giriş Ekranı -->
   <section id="login-view" class="login-shell" aria-labelledby="login-heading">
-    <div class="login-card">
-      <div class="brand-mark" aria-hidden="true">ZT</div>
-      <h1 id="login-heading">Zeytin &amp; Taş Butik Otel — Yönetim Paneli</h1>
-      <p class="muted">Resepsiyon ve yönetici çalışma paneline erişmek için oturum açın.</p>
+    <aside class="login-visual" aria-label="Zeytin &amp; Taş Butik Otel personel ortamı">
+      <div class="login-visual-media" aria-hidden="true">
+        <img src="/panel/booking/images/hero-hotel.jpg" alt="">
+        <div class="login-visual-overlay"></div>
+      </div>
 
-      <div id="login-feedback" class="alert" role="alert" hidden></div>
-
-      <form id="login-form" class="form-stack" novalidate>
-        <div class="field">
-          <label for="login-username">Kullanıcı adı</label>
-          <input id="login-username" name="username" type="text" autocomplete="username" required maxlength="50" placeholder="Örn. resepsiyon veya yonetici">
-          <span class="field-error" id="login-username-error" aria-live="polite"></span>
+      <div class="login-visual-top">
+        <div class="login-brand">
+          <div class="brand-mark" aria-hidden="true">ZT</div>
+          <div>
+            <strong class="login-brand-title">Zeytin &amp; Taş Butik Otel</strong>
+            <span class="login-brand-sub">Alaçatı · Personel Portalı</span>
+          </div>
         </div>
+      </div>
 
-        <div class="field">
-          <label for="login-password">Parola</label>
-          <input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="1024" placeholder="Parolanızı girin">
-          <span class="field-error" id="login-password-error" aria-live="polite"></span>
+      <div class="login-visual-bottom">
+        <span class="login-eyebrow">Yönetim &amp; Resepsiyon</span>
+        <h2>Otel operasyonlarını tek ekrandan sakin ve hızlı yönetin.</h2>
+        <ul class="login-highlights">
+          <li>Bugünkü giriş/çıkış, kapıdan check-in ve canlı tutma takibi</li>
+          <li>Misafir kayıtları, kara liste yönetimi ve oda kataloğu</li>
+          <li>Aylık gelir/doluluk raporları ve işlem denetim kayıtları</li>
+        </ul>
+      </div>
+    </aside>
+
+    <div class="login-panel">
+      <div class="login-card">
+        <span class="login-step-label">Personel Girişi</span>
+        <h1 id="login-heading">Yönetim Paneli</h1>
+        <p class="muted">Resepsiyon veya yönetici hesabınızla oturum açın.</p>
+
+        <div id="login-feedback" class="alert" role="alert" hidden></div>
+
+        <form id="login-form" class="form-stack" novalidate>
+          <div class="field">
+            <label for="login-username">Kullanıcı adı</label>
+            <input id="login-username" name="username" type="text" autocomplete="username" spellcheck="false" autocapitalize="none" enterkeyhint="next" required maxlength="50" placeholder="Örn. resepsiyon veya yonetici">
+            <span class="field-error" id="login-username-error" aria-live="polite"></span>
+          </div>
+
+          <div class="field">
+            <label for="login-password">Parola</label>
+            <div class="login-password-wrap">
+              <input id="login-password" name="password" type="password" autocomplete="current-password" enterkeyhint="done" required maxlength="1024" placeholder="Parolanızı girin">
+              <button type="button" id="login-password-toggle" class="btn btn-secondary btn-sm" aria-pressed="false" aria-label="Parolayı göster">Göster</button>
+            </div>
+            <span class="field-error" id="login-password-error" aria-live="polite"></span>
+          </div>
+
+          <button type="submit" id="login-submit" class="btn btn-primary btn-block">Oturum aç</button>
+        </form>
+
+        <div class="login-return">
+          <a href="/booking/">← Müşteri Sitesi</a>
+          <a href="/booking/giris.html">Müşteri Girişi →</a>
         </div>
-
-        <button type="submit" id="login-submit" class="btn btn-primary btn-block">Oturum aç</button>
-      </form>
-
-      <p class="login-return"><a href="/booking/">← Müşteri Rezervasyon Sitesine Dön</a></p>
+      </div>
     </div>
   </section>
 
@@ -165,12 +200,15 @@
         <article class="card card-highlight">
           <div class="card-header">
             <div>
-              <h2>Geçici Oda Ayırmaları</h2>
-              <p class="muted">Müşterinin talep göndermeden önce ayırdığı odalar.</p>
+              <h2>Şu An Seçilmiş / Ödeme Bekleyen Odalar</h2>
+              <p class="muted">Müşteri sitesinde ödeme adımında bekleyen odalar ve 5 dakikalık kademeli bakan kişi kotaları.</p>
             </div>
-            <span class="badge badge-warning num" id="badge-active-holds-count">0</span>
+            <div class="card-header-meta">
+              <span class="muted num refresh-timestamp" id="active-holds-updated-at" aria-live="polite"></span>
+              <span class="badge badge-warning num" id="badge-active-holds-count">0</span>
+            </div>
           </div>
-          <div class="table-scroll" role="region" aria-label="Geçici oda ayırmaları" tabindex="0">
+          <div class="table-scroll" role="region" aria-label="Şu an seçilmiş ve ödeme bekleyen odalar" tabindex="0">
             <table>
               <thead>
                 <tr>
@@ -180,10 +218,11 @@
                   <th scope="col">Giriş – Çıkış</th>
                   <th scope="col">Tutar</th>
                   <th scope="col">Kilit Durumu</th>
+                  <th scope="col">Bakan Kişi / Kota</th>
                 </tr>
               </thead>
               <tbody id="overview-active-holds-body">
-                <tr><td colspan="6" class="table-state">Yükleniyor...</td></tr>
+                <tr><td colspan="7" class="table-state">Yükleniyor...</td></tr>
               </tbody>
             </table>
           </div>
@@ -365,79 +404,42 @@
 
       <!-- 3. MİSAFİRLER -->
       <section id="tab-guests" class="tab-panel" aria-labelledby="guests-heading" hidden>
-        <div class="page-header">
-          <div>
-            <h1 id="guests-heading">Misafirler</h1>
-            <p class="muted">Ad, telefon, e-posta veya kimlik bilgisiyle misafir arayın ve yeni kayıt açın.</p>
-          </div>
+        <h1 id="guests-heading" class="sr-only">Misafirler</h1>
+        <div class="page-header page-header-left">
           <div class="page-actions">
             <form id="guest-search-form" class="inline-search" role="search">
               <label for="guest-search-input" class="sr-only">Misafir ara</label>
-              <input id="guest-search-input" type="search" maxlength="100" placeholder="Ad, soyad, telefon veya e-posta">
+              <input id="guest-search-input" type="search" maxlength="100" placeholder="Ad, soyad veya telefon">
               <button type="submit" class="btn btn-secondary">Ara</button>
             </form>
+            <button type="button" class="btn btn-secondary" id="btn-guest-blacklist">Kara Liste</button>
+            <button type="button" class="btn btn-primary" id="btn-guest-create">Misafir Ekle</button>
           </div>
         </div>
 
-        <div class="grid-aside">
-          <article class="card">
-            <div class="card-header">
-              <h2>Misafir Kayıtları</h2>
-              <span class="badge badge-info num" id="badge-guests-count">0</span>
-            </div>
-            <div class="table-scroll" role="region" aria-label="Misafir listesi" tabindex="0">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">ID</th>
-                    <th scope="col">Ad Soyad</th>
-                    <th scope="col">Telefon</th>
-                    <th scope="col">E-posta</th>
-                    <th scope="col">Uyruk</th>
-                    <th scope="col">Durum</th>
-                    <th scope="col">İşlem</th>
-                  </tr>
-                </thead>
-                <tbody id="guests-body">
-                  <tr><td colspan="7" class="table-state">Yükleniyor...</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </article>
-
-          <article class="card">
-            <div class="card-header">
-              <h2>Yeni Misafir Ekle</h2>
-            </div>
-            <form id="create-guest-form" class="form-stack" novalidate>
-              <div class="field">
-                <label for="guest-first-name">Ad</label>
-                <input id="guest-first-name" name="firstName" type="text" required maxlength="50">
-              </div>
-              <div class="field">
-                <label for="guest-last-name">Soyad</label>
-                <input id="guest-last-name" name="lastName" type="text" required maxlength="50">
-              </div>
-              <div class="field">
-                <label for="guest-phone">Telefon</label>
-                <input id="guest-phone" name="phone" type="tel" required minlength="5" maxlength="20" placeholder="05XX XXX XX XX">
-              </div>
-              <div class="field">
-                <label for="guest-email">E-posta (isteğe bağlı)</label>
-                <input id="guest-email" name="email" type="email" maxlength="100">
-              </div>
-              <div class="field">
-                <label for="guest-national-id">T.C. Kimlik No (isteğe bağlı)</label>
-                <input id="guest-national-id" name="nationalId" type="text" maxlength="11" inputmode="numeric" placeholder="11 haneli rakam">
-              </div>
-              <div class="field">
-                <label for="guest-nationality">Uyruk</label>
-                <input id="guest-nationality" name="nationality" type="text" maxlength="50" value="T.C.">
-              </div>
-              <button type="submit" class="btn btn-primary btn-block">Misafir kaydet</button>
-            </form>
-          </article>
-        </div>
+        <article class="card">
+          <div class="card-header">
+            <h2>Misafir Kayıtları</h2>
+            <span class="badge badge-info num" id="badge-guests-count">0</span>
+          </div>
+          <div class="table-scroll" role="region" aria-label="Misafir listesi" tabindex="0">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">ID</th>
+                  <th scope="col">Ad Soyad</th>
+                  <th scope="col">Telefon</th>
+                  <th scope="col">Uyruk</th>
+                  <th scope="col">Durum</th>
+                  <th scope="col">İşlem</th>
+                </tr>
+              </thead>
+              <tbody id="guests-body">
+                <tr><td colspan="6" class="table-state">Yükleniyor...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
       </section>
 
       <!-- 4. REZERVASYONLAR -->

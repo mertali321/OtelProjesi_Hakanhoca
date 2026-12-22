@@ -87,6 +87,22 @@ async function ensureRoomTypeAndNoOverlap(
   }
 }
 
+async function withTransaction(pool, operation) {
+  const connection = await pool.getConnection();
+
+  try {
+    await connection.beginTransaction();
+    const result = await operation(connection);
+    await connection.commit();
+    return result;
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
 export function createSeasonPriceModel(pool) {
   /**
    * Amaç: Tek bir sezon fiyatını oda tipi adıyla birlikte getirir.
@@ -140,11 +156,7 @@ export function createSeasonPriceModel(pool) {
      * SQL Kuralları: Transaction içinde `OdaTipi` satırını `FOR UPDATE` ile kilitler; `baslangic_tarihi <= ? AND bitis_tarihi >= ?` çakışması varsa 409 fırlatır.
      */
     async create({ roomTypeId, seasonName, startDate, endDate, nightlyPrice, currency = 'TRY' }) {
-      const connection = await pool.getConnection();
-
-      try {
-        await connection.beginTransaction();
-
+      return withTransaction(pool, async (connection) => {
         await ensureRoomTypeAndNoOverlap(connection, {
           roomTypeId,
           currency,
@@ -164,15 +176,8 @@ export function createSeasonPriceModel(pool) {
           [roomTypeId, seasonName, startDate, endDate, nightlyPrice, currency],
         );
 
-        const created = await findById(result.insertId, connection);
-        await connection.commit();
-        return created;
-      } catch (error) {
-        await connection.rollback();
-        throw error;
-      } finally {
-        connection.release();
-      }
+        return findById(result.insertId, connection);
+      });
     },
 
     /**
@@ -181,11 +186,7 @@ export function createSeasonPriceModel(pool) {
      * SQL Kuralları: Transaction içinde mevcut kaydı `FOR UPDATE` ile okur; kendi `sezon_fiyati_id <> ?` dışında çakışma varsa 409 fırlatır.
      */
     async update(id, fields) {
-      const connection = await pool.getConnection();
-
-      try {
-        await connection.beginTransaction();
-
+      return withTransaction(pool, async (connection) => {
         const [existingRows] = await connection.execute(
           `SELECT
              sezon_fiyati_id AS id,
@@ -202,7 +203,6 @@ export function createSeasonPriceModel(pool) {
         );
         const existing = existingRows[0];
         if (!existing) {
-          await connection.rollback();
           return null;
         }
 
@@ -249,15 +249,8 @@ export function createSeasonPriceModel(pool) {
           );
         }
 
-        const updated = await findById(id, connection);
-        await connection.commit();
-        return updated;
-      } catch (error) {
-        await connection.rollback();
-        throw error;
-      } finally {
-        connection.release();
-      }
+        return findById(id, connection);
+      });
     },
 
     /**

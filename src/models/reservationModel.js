@@ -162,7 +162,7 @@ export function createReservationModel(pool, { onlineBookingEnabled = false } = 
       const [holds] = await pool.execute(
         `SELECT DISTINCT oda_id AS roomId FROM RezervasyonTutma
          WHERE rezervasyon_id IS NULL AND birakilma_zamani IS NULL
-           AND bitis_zamani > UTC_TIMESTAMP(6)
+           AND (bitis_zamani > UTC_TIMESTAMP(6) OR son_gorulme_zamani > UTC_TIMESTAMP(6) - INTERVAL 45 SECOND)
            AND giris_tarihi < ? AND cikis_tarihi > ?`, [checkOut, checkIn],
       );
       const heldRooms = new Set(holds.map((hold) => Number(hold.roomId)));
@@ -446,10 +446,6 @@ export function createReservationModel(pool, { onlineBookingEnabled = false } = 
             );
             return true;
           }
-        }
-        if (['Tadilatta', 'Arizali'].includes(room.status)
-            || Number(current.adults) + Number(current.children) > Number(room.capacity)) {
-          throw createAppError('CONFLICT', 'Oda durumu veya kapasitesi rezervasyon için uygun değil.', 409);
         }
         await connection.execute(
           'UPDATE Rezervasyon SET durum = ? WHERE rezervasyon_id = ?', ['Onaylandi', id],

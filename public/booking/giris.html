@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Müşteri Girişi &amp; Kayıt — Zeytin &amp; Taş Butik Otel</title>
+  <link rel="stylesheet" href="./booking.css">
+  <script type="module" src="./giris.js"></script>
+</head>
+<body class="auth-page-body">
+  <a class="skip-link" href="#auth-heading">Giriş formuna geç</a>
+
+  <div class="auth-shell">
+    <aside class="auth-visual" aria-label="Zeytin &amp; Taş Butik Otel tanıtımı">
+      <div class="auth-visual-media" aria-hidden="true">
+        <img src="./images/hero-hotel.jpg" alt="">
+        <div class="auth-visual-overlay"></div>
+      </div>
+
+      <div class="auth-visual-top">
+        <a class="brand auth-brand-light" href="./">
+          <span class="brand-mark" aria-hidden="true">ZT</span>
+          <span class="brand-text">
+            <strong class="brand-title">Zeytin &amp; Taş Butik Otel</strong>
+            <span class="brand-subtitle">Alaçatı · Akdeniz Kıyısı</span>
+          </span>
+        </a>
+      </div>
+
+      <div class="auth-visual-bottom">
+        <p class="hero-eyebrow">Müşteri Portalı</p>
+        <h1>Sakin bir Akdeniz tatiline tek adımda geçin.</h1>
+        <p class="hero-lead">Hesabınızla giriş yaptığınızda seçtiğiniz oda ve ek hizmetler kaybolmadan rezervasyon adımına devam edebilirsiniz.</p>
+        <ul class="auth-perks">
+          <li>Doğrudan otel güvencesi ve ücretsiz paket ikramları</li>
+          <li>Rezervasyon taleplerinizi anlık olarak takip etme</li>
+          <li>Beklemedeki talepleri tek ekrandan güvenle yönetme</li>
+        </ul>
+      </div>
+    </aside>
+
+    <main class="auth-panel">
+      <div class="auth-card">
+        <span class="step-label">Müşteri Hesabı</span>
+        <h1 id="auth-heading" style="font-size: 1.7rem; margin-bottom: 6px;">Hoş Geldiniz</h1>
+        <p id="auth-subtitle" class="muted">Rezervasyon işleminize devam etmek için giriş yapın veya yeni hesap oluşturun.</p>
+
+        <div id="feedback" class="notice" role="status" aria-live="polite" hidden></div>
+
+        <div class="auth-switch" role="group" aria-label="Hesap işlemi seçimi">
+          <button id="show-login" type="button" aria-pressed="true">Giriş Yap</button>
+          <button id="show-register" type="button" aria-pressed="false">Hesap Oluştur</button>
+        </div>
+
+        <form id="login-form" class="form-stack" novalidate>
+          <div class="field-group">
+            <label for="login-username">Kullanıcı adı</label>
+            <input id="login-username" name="username" type="text" autocomplete="username" spellcheck="false" autocapitalize="none" enterkeyhint="next" minlength="3" maxlength="50" pattern="[a-zA-Z0-9_.\-]+" title="Harf, rakam, nokta, alt çizgi veya tire kullanın." required>
+          </div>
+          <div class="field-group">
+            <label for="login-password">Parola</label>
+            <div class="password-input-wrap">
+              <input id="login-password" name="password" type="password" autocomplete="current-password" enterkeyhint="done" maxlength="1024" required>
+              <button type="button" class="secondary password-toggle" data-password-toggle="login-password" aria-pressed="false" aria-label="Parolayı göster">Göster</button>
+            </div>
+          </div>
+          <button id="login-button" type="submit" class="primary full-width">Giriş Yap</button>
+        </form>
+
+        <form id="register-form" class="form-stack" hidden novalidate>
+          <div class="pair">
+            <div class="field-group">
+              <label for="reg-first-name">Ad</label>
+              <input id="reg-first-name" name="firstName" type="text" autocomplete="given-name" enterkeyhint="next" maxlength="50" required>
+            </div>
+            <div class="field-group">
+              <label for="reg-last-name">Soyad</label>
+              <input id="reg-last-name" name="lastName" type="text" autocomplete="family-name" enterkeyhint="next" maxlength="50" required>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="register-phone">Telefon</label>
+            <div class="phone-input-group">
+              <select id="register-phone-code" name="phoneCode" class="phone-code-select" aria-label="Telefon alan kodu">
+                <option value="+90" selected>TR (+90)</option>
+                <option value="+49">DE (+49)</option>
+                <option value="+44">UK (+44)</option>
+                <option value="+1">US (+1)</option>
+                <option value="+33">FR (+33)</option>
+                <option value="+31">NL (+31)</option>
+                <option value="+39">IT (+39)</option>
+                <option value="+34">ES (+34)</option>
+                <option value="+7">RU (+7)</option>
+                <option value="+971">AE (+971)</option>
+                <option value="+966">SA (+966)</option>
+                <option value="">Diğer</option>
+              </select>
+              <input id="register-phone" name="phone" type="tel" class="phone-number-input" autocomplete="tel-national" enterkeyhint="next" minlength="4" maxlength="20" placeholder="5XX XXX XX XX" required>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="reg-email">E-posta</label>
+            <input id="reg-email" name="email" type="email" autocomplete="email" spellcheck="false" enterkeyhint="next" maxlength="100" required>
+          </div>
+
+          <div class="field-group">
+            <label for="reg-username">Kullanıcı adı</label>
+            <input id="reg-username" name="username" type="text" autocomplete="username" spellcheck="false" autocapitalize="none" enterkeyhint="next" minlength="3" maxlength="50" pattern="[a-zA-Z0-9_.\-]+" title="Harf, rakam, nokta, alt çizgi veya tire kullanın." required>
+          </div>
+
+          <div class="field-group">
+            <label for="register-password">Parola</label>
+            <div class="password-input-wrap">
+              <input id="register-password" name="password" type="password" autocomplete="new-password" enterkeyhint="done" minlength="8" maxlength="128" aria-describedby="password-help" required>
+              <button type="button" class="secondary password-toggle" data-password-toggle="register-password" aria-pressed="false" aria-label="Parolayı göster">Göster</button>
+            </div>
+          </div>
+          <p id="password-help" class="muted" style="margin: -8px 0 0; font-size: .84rem;">En az 8 karakter kullanın.</p>
+          <button id="register-button" type="submit" class="primary full-width">Hesap Oluştur</button>
+        </form>
+
+        <div class="auth-footer-links">
+          <a id="auth-back-link" href="./">← Odalara Dön</a>
+          <a href="/panel/">Personel Girişi →</a>
+        </div>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

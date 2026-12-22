@@ -22,6 +22,8 @@ const state = {
   user: null,
   activeTab: 'overview',
   sessionEpoch: 0,
+  loadVersion: 0,
+  loadVersions: {},
   roomTypes: [],
   rooms: [],
   guests: [],
@@ -48,7 +50,7 @@ const els = {
   kpiOccupiedRooms: $('kpi-occupied-rooms'), kpiCleaningRooms: $('kpi-cleaning-rooms'),
   kpiCheckins: $('kpi-checkins'), kpiCheckouts: $('kpi-checkouts'),
   badgeCheckinsCount: $('badge-checkins-count'), badgeCheckoutsCount: $('badge-checkouts-count'), badgeOverdueCount: $('badge-overdue-count'),
-  badgeActiveHoldsCount: $('badge-active-holds-count'),
+  badgeActiveHoldsCount: $('badge-active-holds-count'), activeHoldsUpdatedAt: $('active-holds-updated-at'),
   overviewCheckinsBody: $('overview-checkins-body'), overviewCheckoutsBody: $('overview-checkouts-body'), overviewOverdueBody: $('overview-overdue-body'),
   overviewActiveHoldsBody: $('overview-active-holds-body'),
   btnRefreshOverview: $('btn-refresh-overview'), btnQuickReservation: $('btn-quick-reservation'),
@@ -56,7 +58,8 @@ const els = {
   btnRefreshRooms: $('btn-refresh-rooms'), managerRoomForms: $('manager-room-forms'),
   createRoomTypeForm: $('create-room-type-form'), createRoomForm: $('create-room-form'), roomTypeSelect: $('room-type-select'),
   guestsBody: $('guests-body'), badgeGuestsCount: $('badge-guests-count'),
-  guestSearchForm: $('guest-search-form'), guestSearchInput: $('guest-search-input'), createGuestForm: $('create-guest-form'),
+  guestSearchForm: $('guest-search-form'), guestSearchInput: $('guest-search-input'),
+  btnGuestCreate: $('btn-guest-create'), btnGuestBlacklist: $('btn-guest-blacklist'),
   reservationFilterStatus: $('reservation-filter-status'), btnRefreshReservations: $('btn-refresh-reservations'),
   availabilityForm: $('availability-form'), availCheckIn: $('avail-checkin'), availCheckOut: $('avail-checkout'),
   availRoomType: $('avail-room-type'), availabilityBody: $('availability-body'),
@@ -79,6 +82,14 @@ const els = {
 const formatCurrency = (amount) => (Number.isFinite(Number(amount ?? 0)) ? currencyFmt.format(Number(amount ?? 0)) : '—');
 const trimVal = (fd, key) => String(fd.get(key) || '').trim();
 const isManager = () => state.user?.role === 'Yonetici';
+
+function formatClockTime(date = new Date()) {
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}:${String(date.getSeconds()).padStart(2, '0')}`;
+}
+
+function formatGuestOptionLabel(guest) {
+  return `${guest.firstName} ${guest.lastName} (${guest.phone})${guest.blacklisted ? ' (Kara Liste)' : ''}`;
+}
 
 function formatDate(value) {
   if (!value) return '—';
@@ -148,7 +159,125 @@ function actionsCell(buttons) {
   const wrap = el('div', 'row-actions');
   if (buttons.length) wrap.append(...buttons);
   else wrap.textContent = '—';
-  return cell(wrap);
+  return cell(wrap, 'actions-cell');
+}
+
+const PHONE_COUNTRY_CODES = [
+  { code: '+90', label: 'TR (+90)' },
+  { code: '+49', label: 'DE (+49)' },
+  { code: '+44', label: 'UK (+44)' },
+  { code: '+1', label: 'US (+1)' },
+  { code: '+33', label: 'FR (+33)' },
+  { code: '+31', label: 'NL (+31)' },
+  { code: '+39', label: 'IT (+39)' },
+  { code: '+34', label: 'ES (+34)' },
+  { code: '+7', label: 'RU (+7)' },
+  { code: '+971', label: 'AE (+971)' },
+  { code: '+966', label: 'SA (+966)' },
+  { code: '', label: 'Diğer' },
+];
+
+function groupPhoneDigits(digits, pattern) {
+  const parts = [];
+  let index = 0;
+  for (const size of pattern) {
+    if (index >= digits.length) break;
+    parts.push(digits.slice(index, index + size));
+    index += size;
+  }
+  if (index < digits.length) parts.push(digits.slice(index));
+  return parts.join(' ');
+}
+
+function formatLocalPhone(raw, code = '+90') {
+  const trimmed = String(raw || '').trim();
+  if (!code) {
+    const hasPlus = trimmed.startsWith('+');
+    const digits = trimmed.replace(/\D/g, '').slice(0, hasPlus ? 15 : 16);
+    if (!digits) return hasPlus ? '+' : '';
+    const grouped = groupPhoneDigits(digits, [3, 3, 2, 2, 3]);
+    return `${hasPlus ? '+' : ''}${grouped}`.slice(0, 20);
+  }
+  let digits = trimmed.replace(/\D/g, '');
+  if (code === '+90') {
+    if (digits.startsWith('0')) digits = digits.slice(1);
+    digits = digits.slice(0, 10);
+    return groupPhoneDigits(digits, [3, 3, 2, 2]);
+  }
+  const maxTotalDigits = Math.max(4, Math.min(13, 20 - code.length - 4));
+  digits = digits.slice(0, maxTotalDigits);
+  const formatted = groupPhoneDigits(digits, [3, 3, 4]);
+  const maxLocalLen = 20 - code.length - 1;
+  return formatted.slice(0, maxLocalLen).trimEnd();
+}
+
+function splitPhoneParts(rawPhone) {
+  const text = String(rawPhone || '').trim();
+  if (!text) return { code: '+90', local: '' };
+  const sortedCodes = PHONE_COUNTRY_CODES.map((c) => c.code).filter(Boolean).sort((a, b) => b.length - a.length);
+  const compact = text.replace(/\s+/g, '');
+  for (const code of sortedCodes) {
+    if (compact.startsWith(code)) {
+      return { code, local: formatLocalPhone(compact.slice(code.length), code) };
+    }
+  }
+  if (text.startsWith('+')) {
+    return { code: '', local: formatLocalPhone(text, '') };
+  }
+  if (/^05\d{8,9}$/.test(compact) || /^5\d{9}$/.test(compact)) {
+    return { code: '+90', local: formatLocalPhone(compact, '+90') };
+  }
+  return { code: '+90', local: formatLocalPhone(text, '+90') };
+}
+
+function composePhoneValue(code, localRaw) {
+  const cleanCode = String(code || '').trim();
+  const formattedLocal = formatLocalPhone(localRaw, cleanCode);
+  if (!formattedLocal) return '';
+  return cleanCode ? `${cleanCode} ${formattedLocal}` : formattedLocal;
+}
+
+function formatDisplayPhone(rawPhone) {
+  const text = String(rawPhone || '').trim();
+  if (!text) return '—';
+  const compact = text.replace(/\s+/g, '');
+  if (/^0\d{10}$/.test(compact)) {
+    return `${compact.slice(0, 4)} ${compact.slice(4, 7)} ${compact.slice(7, 9)} ${compact.slice(9)}`;
+  }
+  const parsed = splitPhoneParts(text);
+  if (parsed.local && (text.startsWith('+') || /^5\d{9}$/.test(compact))) {
+    return composePhoneValue(parsed.code, parsed.local);
+  }
+  return text;
+}
+
+function bindPhoneInputFormatting(codeSelect, phoneInput) {
+  const apply = ({ preserveCursor = false } = {}) => {
+    const code = codeSelect.value;
+    phoneInput.placeholder = code === '+90' ? '5XX XXX XX XX' : (code ? 'Numarayı girin' : '+Ülke kodu ve numara');
+    const raw = phoneInput.value;
+    const digitsBeforeCursor = preserveCursor
+      ? raw.slice(0, phoneInput.selectionStart ?? raw.length).replace(/\D/g, '').length
+      : null;
+    const formatted = formatLocalPhone(raw, code);
+    if (phoneInput.value !== formatted) phoneInput.value = formatted;
+    if (preserveCursor && digitsBeforeCursor !== null && document.activeElement === phoneInput) {
+      let seen = 0;
+      let nextPos = formatted.length;
+      for (let i = 0; i < formatted.length; i += 1) {
+        if (/\d/.test(formatted[i])) seen += 1;
+        if (seen >= digitsBeforeCursor) {
+          nextPos = i + 1;
+          break;
+        }
+      }
+      if (digitsBeforeCursor === 0) nextPos = formatted.startsWith('+') ? 1 : 0;
+      phoneInput.setSelectionRange(nextPos, nextPos);
+    }
+  };
+  phoneInput.addEventListener('input', () => apply({ preserveCursor: true }));
+  codeSelect.addEventListener('change', () => apply({ preserveCursor: false }));
+  apply({ preserveCursor: false });
 }
 
 function fillSelect(selectEl, items, getValue, getLabel) {
@@ -159,7 +288,9 @@ function fillSelect(selectEl, items, getValue, getLabel) {
     opt.value = String(getValue(item));
     selectEl.append(opt);
   }
-  if (previous) selectEl.value = previous;
+  if (previous && Array.from(selectEl.options).some((o) => o.value === previous)) {
+    selectEl.value = previous;
+  }
 }
 
 function setTableState(tbody, colSpan, message) {
@@ -193,6 +324,12 @@ const handleError = (error) => { if (!error?.stale) showStatus(error.message, 'e
 /* 3. API İstemcisi ve Oturum Yönetimi */
 const createStaleError = () => Object.assign(new Error('Oturum kapandı.'), { stale: true });
 
+function beginLoad(key) {
+  const tabVersion = state.loadVersion;
+  const keyVersion = (state.loadVersions[key] = (state.loadVersions[key] || 0) + 1);
+  return () => tabVersion !== state.loadVersion || keyVersion !== state.loadVersions[key];
+}
+
 async function apiRequest(path, { method = 'GET', body, auth = true } = {}) {
   const epoch = state.sessionEpoch;
   const headers = {};
@@ -221,28 +358,97 @@ async function apiRequest(path, { method = 'GET', body, auth = true } = {}) {
   return data;
 }
 
+function setBusy(targets, busy) {
+  for (const target of targets) {
+    if (!target) continue;
+    if (busy) target.setAttribute('aria-busy', 'true');
+    else target.removeAttribute('aria-busy');
+  }
+}
+
 async function runRowAction(btn, fn) {
   if (btn.disabled) return;
   const btns = btn.closest('td')?.querySelectorAll('button') || [btn];
   for (const b of btns) b.disabled = true;
+  setBusy([btn], true);
   try { await fn(); } catch (error) { handleError(error); } finally {
+    setBusy([btn], false);
     for (const b of btns) b.disabled = false;
   }
 }
 
-async function confirmDelete({ message, path, successMessage, reload, btn }) {
-  if (!window.confirm(message)) return;
-  await runRowAction(btn, async () => {
-    await apiRequest(path, { method: 'DELETE' });
-    showStatus(successMessage, 'success');
-    await reload();
+function confirmDelete({ title = 'Silme Onayı', message, path, successMessage, reload, btn }) {
+  if (btn?.disabled) return;
+  openDialog({
+    title,
+    submitLabel: 'Sil',
+    submitVariant: 'danger',
+    notice: message,
+    noticeTone: 'error',
+    fields: [],
+    trigger: btn,
+    async onSubmit() {
+      await apiRequest(path, { method: 'DELETE' });
+      showStatus(successMessage, 'success');
+      await reload();
+    },
   });
 }
 
-function handleFormSubmit(form, onSubmit) {
+function clearFormInvalid(form) {
+  if (!form) return;
+  for (const field of form.querySelectorAll('[aria-invalid="true"]')) {
+    field.removeAttribute('aria-invalid');
+  }
+}
+
+function failFormField(form, fieldName, message) {
+  const field = form?.elements?.[fieldName];
+  if (field && typeof field.setAttribute === 'function') {
+    field.setAttribute('aria-invalid', 'true');
+    if (typeof field.focus === 'function') field.focus();
+  }
+  throw new Error(message);
+}
+
+function parseIntField(form, fd, fieldName, label, { min, max, defaultValue } = {}) {
+  const raw = trimVal(fd, fieldName);
+  if (!raw && defaultValue !== undefined) return defaultValue;
+  const value = Number(raw);
+  if (!raw || !Number.isInteger(value) || value < min || value > max) {
+    failFormField(form, fieldName, `${label} ${min} ile ${max} arasında bir tam sayı olmalıdır.`);
+  }
+  return value;
+}
+
+function handleFormSubmit(form, onSubmit, loadingLabel = 'Kaydediliyor…') {
+  const clearInvalidOnEdit = (event) => {
+    event.target?.removeAttribute?.('aria-invalid');
+  };
+  form.addEventListener('input', clearInvalidOnEdit);
+  form.addEventListener('change', clearInvalidOnEdit);
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    try { await onSubmit(new FormData(form)); } catch (error) { handleError(error); }
+    clearFormInvalid(form);
+    const submitBtn = form.querySelector('button[type="submit"], input[type="submit"]');
+    if (submitBtn?.disabled) return;
+    const originalLabel = submitBtn ? submitBtn.textContent : '';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = loadingLabel;
+    }
+    setBusy([form, submitBtn], true);
+    try {
+      await onSubmit(new FormData(form));
+    } catch (error) {
+      handleError(error);
+    } finally {
+      setBusy([form, submitBtn], false);
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalLabel;
+      }
+    }
   });
 }
 
@@ -255,6 +461,7 @@ function updateRoleUI() {
 function switchTab(tabName) {
   if (tabName === 'reports' && !isManager()) return;
   state.activeTab = tabName;
+  state.loadVersion += 1;
   clearStatus();
 
   for (const button of els.navTabs) {
@@ -279,6 +486,8 @@ function switchTab(tabName) {
 function showLoginView(message = '') {
   els.appShell.hidden = true;
   els.loginView.hidden = false;
+  setFieldError(els.loginUsername, els.loginUsernameError, '');
+  setFieldError(els.loginPassword, els.loginPasswordError, '');
   if (message) showAlert(els.loginFeedback, message, 'info');
   else hideAlert(els.loginFeedback);
   els.loginUsername.focus();
@@ -293,6 +502,7 @@ function showAppView() {
 
 function handleLogout(reason = '') {
   state.sessionEpoch += 1;
+  state.loadVersion += 1;
   state.token = '';
   state.user = null;
   state.roomTypes = [];
@@ -304,6 +514,7 @@ function handleLogout(reason = '') {
   document.querySelectorAll('tbody').forEach((tb) => { tb.textContent = ''; });
   document.querySelectorAll('.kpi-value').forEach((kpi) => { kpi.textContent = '—'; });
   document.querySelectorAll('.card-header .badge').forEach((b) => { b.textContent = '0'; });
+  if (els.activeHoldsUpdatedAt) els.activeHoldsUpdatedAt.textContent = '';
   clearStatus();
   closeDialog();
   showLoginView(reason);
@@ -321,18 +532,34 @@ async function restoreSession() {
 }
 
 /* 4. Modal (Diyalog) Yardımcıları */
-function openDialog({ title, submitLabel = 'Onayla', notice = '', fields, onSubmit, trigger }) {
-  state.dialogTrigger = trigger || document.activeElement;
+function openDialog({
+  title,
+  submitLabel = 'Onayla',
+  submitVariant = 'primary',
+  notice = '',
+  noticeTone = 'info',
+  fields = [],
+  onSubmit,
+  trigger,
+}) {
+  const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  state.dialogTrigger = trigger || (active && !els.dialog.contains(active) ? active : null);
   state.dialogSubmitHandler = onSubmit;
+  els.dialog.removeAttribute('aria-describedby');
   els.dialogTitle.textContent = title;
   els.dialogSubmitBtn.textContent = submitLabel;
+  els.dialogSubmitBtn.className = `btn btn-${submitVariant}`;
   els.dialogSubmitBtn.hidden = false;
   els.dialogCancelBtn.textContent = 'Vazgeç';
   hideAlert(els.dialogFeedback);
   els.dialogFields.textContent = '';
 
   if (notice) {
-    const noticeBox = el('div', 'alert alert-info', notice);
+    const noticeBox = el('div', `alert alert-${noticeTone}`, notice);
+    if (!fields.length) {
+      noticeBox.id = 'dialog-confirm-notice';
+      els.dialog.setAttribute('aria-describedby', noticeBox.id);
+    }
     els.dialogFields.append(noticeBox);
   }
 
@@ -385,6 +612,42 @@ function openDialog({ title, submitLabel = 'Onayla', notice = '', fields, onSubm
       continue;
     }
 
+    if (field.type === 'phone') {
+      const wrapper = el('div', 'field');
+      const label = el('label', '', field.label);
+      label.htmlFor = field.id;
+      const group = el('div', 'phone-input-group');
+      const parsed = splitPhoneParts(field.value || '');
+
+      const codeSelect = document.createElement('select');
+      codeSelect.id = `${field.id}-code`;
+      codeSelect.name = field.codeName || 'phoneCode';
+      codeSelect.className = 'phone-code-select';
+      codeSelect.setAttribute('aria-label', `${field.label} alan kodu`);
+      for (const opt of PHONE_COUNTRY_CODES) {
+        const optionEl = el('option', '', opt.label);
+        optionEl.value = opt.code;
+        if (parsed.code === opt.code) optionEl.selected = true;
+        codeSelect.append(optionEl);
+      }
+
+      const phoneInput = document.createElement('input');
+      phoneInput.type = 'tel';
+      phoneInput.id = field.id;
+      phoneInput.name = field.name;
+      phoneInput.className = 'phone-number-input';
+      phoneInput.inputMode = 'tel';
+      phoneInput.maxLength = 20;
+      phoneInput.value = parsed.local;
+      if (field.required) phoneInput.required = true;
+
+      bindPhoneInputFormatting(codeSelect, phoneInput);
+      group.append(codeSelect, phoneInput);
+      wrapper.append(label, group);
+      els.dialogFields.append(wrapper);
+      continue;
+    }
+
     const wrapper = el('div', 'field');
     const label = el('label', '', field.label);
     label.htmlFor = field.id;
@@ -407,9 +670,10 @@ function openDialog({ title, submitLabel = 'Onayla', notice = '', fields, onSubm
     } else {
       control = document.createElement('input');
       control.type = field.type || 'text';
-      for (const attr of ['value', 'min', 'max', 'step', 'placeholder']) {
+      for (const attr of ['value', 'min', 'max', 'step', 'placeholder', 'inputMode']) {
         if (field[attr] !== undefined && field[attr] !== '') control[attr] = String(field[attr]);
       }
+      if (field.maxlength) control.maxLength = Number(field.maxlength);
     }
 
     control.id = field.id;
@@ -420,11 +684,14 @@ function openDialog({ title, submitLabel = 'Onayla', notice = '', fields, onSubm
   }
 
   els.dialog.showModal();
-  els.dialogFields.querySelector('input, select, textarea')?.focus();
+  const firstField = els.dialogFields.querySelector('input, select, textarea');
+  if (firstField) firstField.focus();
+  else els.dialogCancelBtn.focus();
 }
 
 function openInfoDialog({ title, contentNode, trigger }) {
-  state.dialogTrigger = trigger || document.activeElement;
+  const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  state.dialogTrigger = trigger || (active && !els.dialog.contains(active) ? active : null);
   state.dialogSubmitHandler = null;
   els.dialogTitle.textContent = title;
   els.dialogSubmitBtn.hidden = true;
@@ -438,15 +705,25 @@ function openInfoDialog({ title, contentNode, trigger }) {
 
 function closeDialog() {
   if (els.dialog.open) els.dialog.close();
+  els.dialog.removeAttribute('aria-describedby');
+  setBusy([els.dialogForm, els.dialogSubmitBtn], false);
+  els.dialogSubmitBtn.disabled = false;
   els.dialogSubmitBtn.hidden = false;
+  els.dialogSubmitBtn.className = 'btn btn-primary';
   els.dialogCancelBtn.textContent = 'Vazgeç';
   state.dialogSubmitHandler = null;
-  state.dialogTrigger?.focus?.();
+  const trigger = state.dialogTrigger;
   state.dialogTrigger = null;
+  if (trigger && trigger.isConnected && typeof trigger.focus === 'function') {
+    trigger.focus();
+  } else {
+    els.mainContent?.focus?.({ preventScroll: true });
+  }
 }
 
 /* 5. Genel Bakış Sekmesi */
 async function loadOverview() {
+  const isStale = beginLoad('overview');
   els.overviewDateLabel.textContent = `Tarih: ${formatDate(todayIso())} — Bugünkü giriş, çıkış ve oda durumu özeti`;
   setTableState(els.overviewCheckinsBody, 7, 'Yükleniyor...');
   setTableState(els.overviewCheckoutsBody, 5, 'Yükleniyor...');
@@ -459,6 +736,7 @@ async function loadOverview() {
       apiRequest('/reports/daily-movements'),
       apiRequest('/reports/today-arrivals'),
     ]);
+    if (isStale()) return;
     const arrivals = arrivalsRes.items || [];
     const s = roomStatus.summary || {};
     els.kpiTotalRooms.textContent = String(s.total ?? 0);
@@ -488,7 +766,7 @@ async function loadOverview() {
       );
     });
   } catch (error) {
-    if (error?.stale) return;
+    if (error?.stale || isStale()) return;
     showStatus(error.message, 'error');
     setTableState(els.overviewCheckinsBody, 7, 'Veriler yüklenemedi.');
     setTableState(els.overviewCheckoutsBody, 5, 'Veriler yüklenemedi.');
@@ -515,45 +793,53 @@ function renderTodayArrivals(items) {
 }
 
 async function loadOverviewActiveHolds() {
-  setTableState(els.overviewActiveHoldsBody, 6, 'Yükleniyor...');
+  const isStale = beginLoad('activeHolds');
+  setTableState(els.overviewActiveHoldsBody, 7, 'Yükleniyor...');
   try {
     const data = await apiRequest('/reports/active-holds');
+    if (isStale()) return;
     const items = data.items || [];
     els.badgeActiveHoldsCount.textContent = String(items.length);
-    renderTable(els.overviewActiveHoldsBody, 6, items, 'Şu anda ayrılan oda bulunmuyor.', (hold) => {
+    if (els.activeHoldsUpdatedAt) {
+      els.activeHoldsUpdatedAt.textContent = `Son güncelleme: ${formatClockTime(new Date())}`;
+    }
+    renderTable(els.overviewActiveHoldsBody, 7, items, 'Şu anda ödeme adımında bekleyen seçilmiş oda bulunmuyor.', (hold) => {
       const mins = Math.max(1, Math.ceil(Number(hold.remainingExclusiveSeconds || 0) / 60));
-      const lockBadge = Number(hold.activeViewers) > 1
-        ? el('span', 'badge badge-error', 'Çakışan ayırmalar')
-        : el('span', 'badge badge-warning', `En fazla ${mins} dk kaldı`);
+      const lockBadge = hold.lockStatus === 'Kademeli_OrtakHavuz'
+        ? el('span', 'badge badge-info', 'Kademeli Ortak Havuz (Ödeme Bekliyor)')
+        : el('span', 'badge badge-warning', `Seçildi — Ödeme Bekliyor (${mins} dk koruma)`);
+      const quotaText = `${Number(hold.activeViewers || 1)} bakan / en fazla ${Number(hold.allowedViewers || 1)} kişi`;
       return row(
         numCell(hold.roomNumber || '—'), cell(hold.roomTypeName || '—'),
         cell(`${hold.firstName} ${hold.lastName}`),
         numCell(`${formatDate(hold.checkIn)} – ${formatDate(hold.checkOut)}`),
-        numCell(formatCurrency(hold.totalPrice)), cell(lockBadge),
+        numCell(formatCurrency(hold.totalPrice)), cell(lockBadge), numCell(quotaText),
       );
     });
   } catch (error) {
-    if (error?.stale) return;
+    if (error?.stale || isStale()) return;
     els.badgeActiveHoldsCount.textContent = '—';
-    setTableState(els.overviewActiveHoldsBody, 6, 'Aktif oda seçimleri yüklenemedi. Yenile ile tekrar deneyebilirsiniz.');
+    setTableState(els.overviewActiveHoldsBody, 7, 'Ödeme bekleyen odalar yüklenemedi. Yenile ile tekrar deneyebilirsiniz.');
   }
 }
 
 /* 6. Odalar ve Oda Türleri Sekmesi */
 async function loadRoomsAndTypes() {
+  const isStale = beginLoad('rooms');
   setTableState(els.roomsBody, 6, 'Yükleniyor...');
   setTableState(els.roomTypesBody, 7, 'Yükleniyor...');
   const query = els.roomFilterStatus.value ? `?status=${encodeURIComponent(els.roomFilterStatus.value)}` : '';
 
   try {
     const [roomsRes, typesRes] = await Promise.all([apiRequest(`/rooms${query}`), apiRequest('/room-types')]);
+    if (isStale()) return;
     state.rooms = roomsRes.items || [];
     state.roomTypes = typesRes.items || [];
     renderRooms(state.rooms);
     renderRoomTypes(state.roomTypes);
     populateRoomTypeSelects();
   } catch (error) {
-    if (error?.stale) return;
+    if (error?.stale || isStale()) return;
     showStatus(error.message, 'error');
     setTableState(els.roomsBody, 6, 'Odalar yüklenemedi.');
     setTableState(els.roomTypesBody, 7, 'Oda türleri yüklenemedi.');
@@ -576,15 +862,27 @@ function renderRooms(items) {
 
     const controls = [
       select,
-      actionBtn('Kaydet', 'secondary', (btn) => runRowAction(btn, async () => {
-        await apiRequest(`/rooms/${room.id}/status`, { method: 'PATCH', body: { status: select.value } });
-        showStatus(`Oda ${room.roomNumber} durumu güncellendi.`, 'success');
-        await loadRoomsAndTypes();
-      })),
+      actionBtn('Kaydet', 'secondary', (btn) => {
+        if (select.value === room.status) {
+          showStatus(`Oda ${room.roomNumber} durumu zaten "${STATUS_META[room.status]?.[0] || room.status}".`, 'info');
+          return;
+        }
+        runRowAction(btn, async () => {
+          try {
+            await apiRequest(`/rooms/${room.id}/status`, { method: 'PATCH', body: { status: select.value } });
+            showStatus(`Oda ${room.roomNumber} durumu güncellendi.`, 'success');
+            await loadRoomsAndTypes();
+          } catch (error) {
+            select.value = room.status;
+            throw error;
+          }
+        });
+      }, `Oda ${room.roomNumber} durumunu kaydet`),
     ];
     if (isManager()) {
       controls.push(actionBtn('Düzenle', 'secondary', (btn) => openEditRoomDialog(room, btn), `Oda ${room.roomNumber} kaydını düzenle`));
       controls.push(actionBtn('Sil', 'danger', (btn) => confirmDelete({
+        title: `Oda ${room.roomNumber} Silme Onayı`,
         message: `Oda ${room.roomNumber} kaydını silmek istediğinize emin misiniz?`,
         path: `/rooms/${room.id}`,
         successMessage: `Oda ${room.roomNumber} silindi.`,
@@ -606,6 +904,7 @@ function renderRoomTypes(items) {
       actionBtn('Düzenle / Fiyat', 'secondary', (btn) => openEditRoomTypeDialog(rt, btn), `${rt.name} oda türünü düzenle`),
       actionBtn('Dahil Ekstralar', 'secondary', (btn) => openIncludedServicesDialog(rt, btn), `${rt.name} dahil ekstralarını seç`),
       actionBtn('Sil', 'danger', (btn) => confirmDelete({
+        title: 'Oda Türü Silme Onayı',
         message: `"${rt.name}" oda türünü silmek istediğinize emin misiniz?`,
         path: `/room-types/${rt.id}`,
         successMessage: `"${rt.name}" oda türü silindi.`,
@@ -751,7 +1050,7 @@ async function openIncludedServicesDialog(rt, trigger) {
           emptyText: 'Tanımlı ekstra hizmet bulunamadı.',
           options: allServices.map((svc) => ({
             value: svc.id,
-            label: `${svc.name} (${svc.category} · ${formatCurrency(svc.unitPrice)})`,
+            label: `${svc.name} (${svc.category || 'Genel'} · ${formatCurrency(svc.unitPrice)})`,
             checked: selectedIds.has(Number(svc.id)),
           })),
         },
@@ -775,26 +1074,31 @@ async function openIncludedServicesDialog(rt, trigger) {
 
 /* 7. Misafirler Sekmesi */
 async function loadGuests(search = '') {
-  setTableState(els.guestsBody, 7, 'Yükleniyor...');
+  const isStale = beginLoad('guests');
+  setTableState(els.guestsBody, 6, 'Yükleniyor...');
   const query = search ? `?search=${encodeURIComponent(search)}&limit=100` : '?limit=100';
   try {
     const data = await apiRequest(`/guests${query}`);
+    if (isStale()) return;
     state.guests = data.items || [];
     els.badgeGuestsCount.textContent = String(state.guests.length);
     renderGuests(state.guests);
   } catch (error) {
-    if (error?.stale) return;
+    if (error?.stale || isStale()) return;
     showStatus(error.message, 'error');
-    setTableState(els.guestsBody, 7, 'Misafir listesi yüklenemedi.');
+    setTableState(els.guestsBody, 6, 'Misafir listesi yüklenemedi.');
   }
 }
 
 function renderGuests(items) {
-  renderTable(els.guestsBody, 7, items, 'Arama kriterine uygun misafir bulunamadı.', (guest) => {
+  renderTable(els.guestsBody, 6, items, 'Arama kriterine uygun misafir bulunamadı.', (guest) => {
     const fullName = `${guest.firstName} ${guest.lastName}`;
-    const buttons = [actionBtn('Düzenle / Kara Liste', 'secondary', (btn) => openEditGuestDialog(guest, btn))];
+    const buttons = [
+      actionBtn('Düzenle', 'secondary', (btn) => openEditGuestDialog(guest, btn), `${fullName} misafir kaydını düzenle`),
+    ];
     if (isManager()) {
       buttons.push(actionBtn('Sil', 'danger', (btn) => confirmDelete({
+        title: 'Misafir Kaydı Silme Onayı',
         message: `${fullName} (#${guest.id}) kaydını silmek istediğinize emin misiniz?`,
         path: `/guests/${guest.id}`,
         successMessage: `Misafir #${guest.id} silindi.`,
@@ -803,13 +1107,32 @@ function renderGuests(items) {
       }), `${fullName} kaydını sil`));
     }
 
+    let statusBadge;
+    if (guest.blacklisted === true || Boolean(guest.blacklisted)) {
+      statusBadge = el('span', 'badge badge-error badge-blacklist', 'Kara Liste');
+      if (guest.blacklistReason) {
+        statusBadge.title = guest.blacklistReason;
+        statusBadge.setAttribute('aria-label', `Kara Liste: ${guest.blacklistReason}`);
+      }
+    } else {
+      statusBadge = createBadge('Onaylandi', 'Aktif');
+    }
+
     return row(
-      numCell(`#${guest.id}`), cell(fullName), numCell(guest.phone), cell(guest.email || '—'),
+      numCell(`#${guest.id}`), cell(fullName), cell(formatDisplayPhone(guest.phone), 'num nowrap'),
       cell(guest.nationality || 'T.C.'),
-      cell(guest.blacklisted ? createBadge('Arizali', 'Kara Liste') : createBadge('Onaylandi', 'Aktif')),
+      cell(statusBadge),
       actionsCell(buttons),
     );
   });
+}
+
+function validateComposedPhone(form, fd, fieldName = 'phone', codeName = 'phoneCode') {
+  const phone = composePhoneValue(fd.get(codeName), fd.get(fieldName));
+  if (phone.length < 5 || phone.length > 20) {
+    failFormField(form, fieldName, 'Telefon numarası alan koduyla birlikte 5 ile 20 karakter arasında olmalıdır.');
+  }
+  return phone;
 }
 
 function openEditGuestDialog(guest, trigger) {
@@ -818,27 +1141,26 @@ function openEditGuestDialog(guest, trigger) {
     submitLabel: 'Kaydet',
     trigger,
     fields: [
-      { id: 'dlg-guest-phone', name: 'phone', label: 'Telefon', type: 'tel', required: true, value: guest.phone || '' },
-      { id: 'dlg-guest-email', name: 'email', label: 'E-posta (isteğe bağlı)', type: 'email', value: guest.email || '' },
-      {
-        id: 'dlg-guest-bl', name: 'blacklisted', label: 'Kara liste durumu', type: 'select',
-        value: String(Boolean(guest.blacklisted)),
-        options: [{ value: 'false', label: 'Aktif (Kara listede değil)' }, { value: 'true', label: 'Kara Liste' }],
-      },
-      {
-        id: 'dlg-guest-bl-reason', name: 'blacklistReason', label: 'Kara liste nedeni (isteğe bağlı)',
-        type: 'text', value: guest.blacklistReason || '', placeholder: 'Kara listeye alınma gerekçesi',
-      },
+      { id: 'dlg-guest-phone', name: 'phone', codeName: 'phoneCode', label: 'Telefon', type: 'phone', required: true, value: guest.phone || '' },
+      { id: 'dlg-guest-email', name: 'email', label: 'E-posta (isteğe bağlı)', type: 'email', maxlength: 100, value: guest.email || '' },
+      { id: 'dlg-guest-nationality', name: 'nationality', label: 'Uyruk', type: 'text', maxlength: 50, value: guest.nationality || 'T.C.' },
     ],
     async onSubmit(fd) {
-      const blacklisted = fd.get('blacklisted') === 'true';
+      const form = els.dialogForm;
+      const phone = validateComposedPhone(form, fd);
+      const email = trimVal(fd, 'email');
+      if (email && (email.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+        failFormField(form, 'email', 'Lütfen geçerli bir e-posta adresi girin (en fazla 100 karakter).');
+      }
+      const nationality = trimVal(fd, 'nationality') || 'T.C.';
+      if (nationality.length > 50) failFormField(form, 'nationality', 'Uyruk alanı en fazla 50 karakter olabilir.');
+
       await apiRequest(`/guests/${guest.id}`, {
         method: 'PATCH',
         body: {
-          phone: trimVal(fd, 'phone'),
-          email: trimVal(fd, 'email') || null,
-          blacklisted,
-          blacklistReason: blacklisted ? (trimVal(fd, 'blacklistReason') || null) : null,
+          phone,
+          email: email || null,
+          nationality,
         },
       });
       showStatus(`${guest.firstName} ${guest.lastName} bilgileri güncellendi.`, 'success');
@@ -847,8 +1169,155 @@ function openEditGuestDialog(guest, trigger) {
   });
 }
 
+function openCreateGuestDialog(trigger) {
+  openDialog({
+    title: 'Yeni Misafir Ekle',
+    submitLabel: 'Misafir kaydet',
+    trigger,
+    fields: [
+      { id: 'dlg-new-first-name', name: 'firstName', label: 'Ad', type: 'text', required: true, maxlength: 50 },
+      { id: 'dlg-new-last-name', name: 'lastName', label: 'Soyad', type: 'text', required: true, maxlength: 50 },
+      { id: 'dlg-new-phone', name: 'phone', codeName: 'phoneCode', label: 'Telefon', type: 'phone', required: true, value: '' },
+      { id: 'dlg-new-email', name: 'email', label: 'E-posta (isteğe bağlı)', type: 'email', maxlength: 100 },
+      { id: 'dlg-new-national-id', name: 'nationalId', label: 'T.C. Kimlik No (isteğe bağlı)', type: 'text', maxlength: 11, inputMode: 'numeric', placeholder: '11 haneli rakam' },
+      { id: 'dlg-new-nationality', name: 'nationality', label: 'Uyruk', type: 'text', maxlength: 50, value: 'T.C.' },
+    ],
+    async onSubmit(fd) {
+      const form = els.dialogForm;
+      const firstName = trimVal(fd, 'firstName');
+      if (!firstName || firstName.length > 50) failFormField(form, 'firstName', 'Ad alanı 1 ile 50 karakter arasında olmalıdır.');
+      const lastName = trimVal(fd, 'lastName');
+      if (!lastName || lastName.length > 50) failFormField(form, 'lastName', 'Soyad alanı 1 ile 50 karakter arasında olmalıdır.');
+      const phone = validateComposedPhone(form, fd);
+
+      const payload = { firstName, lastName, phone };
+      const email = trimVal(fd, 'email');
+      if (email) {
+        if (email.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          failFormField(form, 'email', 'Lütfen geçerli bir e-posta adresi girin (en fazla 100 karakter).');
+        }
+        payload.email = email;
+      }
+      const nationalId = trimVal(fd, 'nationalId');
+      if (nationalId) {
+        if (!/^\d{11}$/.test(nationalId)) failFormField(form, 'nationalId', 'T.C. kimlik numarası 11 haneli rakam olmalıdır.');
+        payload.nationalId = nationalId;
+      }
+      const nationality = trimVal(fd, 'nationality');
+      if (nationality) {
+        if (nationality.length > 50) failFormField(form, 'nationality', 'Uyruk alanı en fazla 50 karakter olabilir.');
+        payload.nationality = nationality;
+      }
+
+      await apiRequest('/guests', { method: 'POST', body: payload });
+      showStatus('Yeni misafir kaydı oluşturuldu.', 'success');
+      await loadGuests(els.guestSearchInput.value.trim());
+    },
+  });
+}
+
+async function openBlacklistDialog(trigger) {
+  let guestsList = state.guests;
+  try {
+    const data = await apiRequest('/guests?limit=100');
+    guestsList = data.items || [];
+  } catch (error) {
+    if (!guestsList.length) {
+      handleError(error);
+      return;
+    }
+  }
+
+  if (!guestsList.length) {
+    showStatus('Kara liste işlemi için kayıtlı misafir bulunmuyor.', 'info');
+    return;
+  }
+
+  const byGuestId = new Map(guestsList.map((g) => [String(g.id), g]));
+  const firstGuest = guestsList[0];
+
+  openDialog({
+    title: 'Kara Liste Yönetimi',
+    submitLabel: 'Durumu Uygula',
+    trigger,
+    notice: 'Misafiri ad ve ID bilgisiyle seçip kara listeye alabilir veya listeden çıkarabilirsiniz.',
+    noticeTone: 'info',
+    fields: [
+      {
+        id: 'dlg-bl-guest',
+        name: 'guestId',
+        label: 'Misafir (Ad Soyad · ID)',
+        type: 'select',
+        required: true,
+        value: String(firstGuest.id),
+        options: guestsList.map((g) => ({
+          value: String(g.id),
+          label: `${g.firstName} ${g.lastName} (#${g.id})${g.blacklisted ? ' — Kara Liste' : ''}`,
+        })),
+      },
+      {
+        id: 'dlg-bl-action',
+        name: 'blacklisted',
+        label: 'İşlem',
+        type: 'select',
+        value: String(!Boolean(firstGuest.blacklisted)),
+        options: [
+          { value: 'true', label: 'Kara listeye al' },
+          { value: 'false', label: 'Kara listeden çıkar (Aktif)' },
+        ],
+      },
+      {
+        id: 'dlg-bl-reason',
+        name: 'blacklistReason',
+        label: 'Kara liste nedeni (isteğe bağlı)',
+        type: 'text',
+        maxlength: 255,
+        value: firstGuest.blacklistReason || '',
+        placeholder: 'Kara listeye alınma gerekçesi',
+      },
+    ],
+    async onSubmit(fd) {
+      const form = els.dialogForm;
+      const guestId = parseIntField(form, fd, 'guestId', 'Misafir');
+      const selected = byGuestId.get(String(guestId));
+      const blacklisted = fd.get('blacklisted') === 'true';
+      const reason = trimVal(fd, 'blacklistReason');
+      if (reason.length > 255) {
+        failFormField(form, 'blacklistReason', 'Kara liste nedeni en fazla 255 karakter olabilir.');
+      }
+
+      await apiRequest(`/guests/${guestId}`, {
+        method: 'PATCH',
+        body: {
+          blacklisted,
+          blacklistReason: blacklisted ? (reason || null) : null,
+        },
+      });
+      const guestLabel = selected ? `${selected.firstName} ${selected.lastName} (#${guestId})` : `#${guestId}`;
+      showStatus(
+        blacklisted ? `${guestLabel} kara listeye alındı.` : `${guestLabel} kara listeden çıkarıldı.`,
+        'success',
+      );
+      await loadGuests(els.guestSearchInput.value.trim());
+    },
+  });
+
+  const guestSelect = $('dlg-bl-guest');
+  const actionSelect = $('dlg-bl-action');
+  const reasonInput = $('dlg-bl-reason');
+  if (guestSelect && actionSelect && reasonInput) {
+    guestSelect.addEventListener('change', () => {
+      const g = byGuestId.get(guestSelect.value);
+      if (!g) return;
+      actionSelect.value = String(!Boolean(g.blacklisted));
+      reasonInput.value = g.blacklistReason || '';
+    });
+  }
+}
+
 /* 8. Rezervasyonlar Sekmesi */
 async function loadReservationsTab() {
+  const isStale = beginLoad('reservations');
   if (!els.availCheckIn.value) {
     els.availCheckIn.value = els.resCheckIn.value = todayIso(0);
     els.availCheckOut.value = els.resCheckOut.value = todayIso(2);
@@ -863,18 +1332,19 @@ async function loadReservationsTab() {
       apiRequest('/rooms'),
       apiRequest('/guests?limit=100'),
     ]);
+    if (isStale()) return;
     state.roomTypes = typesRes.items || [];
     state.rooms = roomsRes.items || [];
     state.guests = guestsRes.items || [];
     populateRoomTypeSelects();
-    fillSelect(els.resGuestSelect, state.guests, (g) => g.id, (g) => `${g.firstName} ${g.lastName} (${g.phone})`);
+    fillSelect(els.resGuestSelect, state.guests, (g) => g.id, formatGuestOptionLabel);
     fillSelect(els.resRoomSelect, state.rooms, (r) => r.id, (r) => `Oda ${r.roomNumber} · ${r.roomTypeName}`);
 
     const items = resData.items || [];
     els.badgeReservationsCount.textContent = String(items.length);
     renderReservations(items);
   } catch (error) {
-    if (error?.stale) return;
+    if (error?.stale || isStale()) return;
     showStatus(error.message, 'error');
     setTableState(els.reservationsBody, 8, 'Rezervasyonlar yüklenemedi.');
   }
@@ -889,10 +1359,10 @@ function renderReservations(items) {
       buttons.push(actionBtn('Onayla', 'primary', (btn) => approveReservation(res.id, btn), `${code} rezervasyonunu onayla`));
     }
     if (res.status === 'Onaylandi') {
-      buttons.push(actionBtn('Check-in', 'primary', (btn) => triggerReservationCheckIn(res.id, btn)));
+      buttons.push(actionBtn('Check-in', 'primary', (btn) => triggerReservationCheckIn(res.id, btn), `${code} rezervasyonu için check-in yap`));
     }
     if (res.status === 'Onaylandi' || res.status === 'Beklemede') {
-      buttons.push(actionBtn('İptal', 'danger', (btn) => cancelReservation(res.id, btn)));
+      buttons.push(actionBtn('İptal', 'danger', (btn) => cancelReservation(res.id, btn), `${code} rezervasyonunu iptal et`));
     }
 
     return row(
@@ -938,6 +1408,7 @@ function approveReservation(reservationId, button) {
 
 /* 9. Konaklama ve Ödeme Sekmesi */
 async function loadStaysTab() {
+  const isStale = beginLoad('stays');
   setTableState(els.staysBody, 7, 'Yükleniyor...');
   setTableState(els.paymentsBody, 7, 'Yükleniyor...');
   const query = els.stayFilterStatus.value ? `?status=${encodeURIComponent(els.stayFilterStatus.value)}` : '';
@@ -948,13 +1419,14 @@ async function loadStaysTab() {
       apiRequest('/payments?limit=25'),
       apiRequest('/stays/extra-services'),
     ]);
+    if (isStale()) return;
     state.extraServices = servicesRes.items || [];
     const stays = staysRes.items || [];
     els.badgeStaysCount.textContent = String(stays.length);
     renderStays(stays);
     renderPayments(paymentsRes.items || []);
   } catch (error) {
-    if (error?.stale) return;
+    if (error?.stale || isStale()) return;
     showStatus(error.message, 'error');
     setTableState(els.staysBody, 7, 'Konaklamalar yüklenemedi.');
     setTableState(els.paymentsBody, 7, 'Ödemeler yüklenemedi.');
@@ -964,12 +1436,15 @@ async function loadStaysTab() {
 function renderStays(items) {
   renderTable(els.staysBody, 7, items, 'Seçilen kritere uygun konaklama bulunamadı.', (stay) => {
     const guestLabel = stay.guestName || `${stay.guestFirstName || ''} ${stay.guestLastName || ''}`.trim() || `#${stay.guestId}`;
-    const buttons = [actionBtn('Detay / Adisyon', 'secondary', (btn) => openStayDetailDialog(stay.id, guestLabel, btn))];
+    const stayTarget = stay.roomNumber ? `#${stay.id} Oda ${stay.roomNumber} (${guestLabel})` : `#${stay.id} (${guestLabel})`;
+    const buttons = [
+      actionBtn('Detay / Adisyon', 'secondary', (btn) => openStayDetailDialog(stay.id, guestLabel, btn), `${stayTarget} konaklama detayı ve adisyonu`),
+    ];
     if (stay.status === 'DevamEdiyor') {
       buttons.push(
-        actionBtn('Ek Hizmet Ekle', 'secondary', (btn) => openAddServiceDialog(stay.id, guestLabel, btn)),
-        actionBtn('Ödeme Al', 'secondary', (btn) => openPaymentDialog(stay.id, stay.reservationId, guestLabel, btn)),
-        actionBtn('Check-out', 'primary', (btn) => openCheckOutDialog(stay.id, guestLabel, btn)),
+        actionBtn('Ek Hizmet Ekle', 'secondary', (btn) => openAddServiceDialog(stay.id, guestLabel, btn), `${stayTarget} konaklamasına ek hizmet ekle`),
+        actionBtn('Ödeme Al', 'secondary', (btn) => openPaymentDialog(stay.id, stay.reservationId, guestLabel, btn), `${stayTarget} konaklaması için ödeme al`),
+        actionBtn('Check-out', 'primary', (btn) => openCheckOutDialog(stay.id, guestLabel, btn), `${stayTarget} konaklaması için check-out yap`),
       );
     }
 
@@ -1013,7 +1488,7 @@ async function openWalkInDialog(trigger) {
       fields: [
         {
           id: 'dlg-walkin-guest', name: 'guestId', label: 'Misafir', type: 'select', required: true,
-          options: state.guests.map((g) => ({ value: g.id, label: `${g.firstName} ${g.lastName} (${g.phone})` })),
+          options: state.guests.map((g) => ({ value: g.id, label: formatGuestOptionLabel(g) })),
         },
         {
           id: 'dlg-walkin-room', name: 'roomId', label: 'Boş oda', type: 'select', required: true,
@@ -1176,10 +1651,12 @@ async function loadReportsTab() {
 }
 
 async function loadMonthlyReport() {
+  const isStale = beginLoad('monthlyReport');
   try {
     const { report: r } = await apiRequest(
       `/reports/monthly?year=${encodeURIComponent(els.reportYear.value)}&month=${encodeURIComponent(els.reportMonth.value)}`,
     );
+    if (isStale()) return;
     els.repMonthStart.textContent = formatDate(r.monthStart);
     els.repRoomCount.textContent = String(r.roomCount);
     els.repCapacityNights.textContent = String(r.capacityNights);
@@ -1187,11 +1664,13 @@ async function loadMonthlyReport() {
     els.repOccupancyRate.textContent = `%${Number(r.occupancyRate).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     els.repRevenue.textContent = formatCurrency(r.revenue);
   } catch (error) {
+    if (error?.stale || isStale()) return;
     handleError(error);
   }
 }
 
 async function loadAuditLogs() {
+  const isStale = beginLoad('auditLogs');
   setTableState(els.auditLogsBody, 7, 'Yükleniyor...');
   const params = new URLSearchParams({ limit: '50' });
   if (els.auditTableFilter.value) params.set('table', els.auditTableFilter.value);
@@ -1199,6 +1678,7 @@ async function loadAuditLogs() {
 
   try {
     const data = await apiRequest(`/reports/audit-logs?${params.toString()}`);
+    if (isStale()) return;
     renderTable(els.auditLogsBody, 7, data.items || [], 'Filtreye uygun işlem kaydı bulunamadı.', (log) => {
       const tone = log.action === 'DELETE' ? 'error' : (log.action === 'UPDATE' ? 'warning' : 'success');
       const detailText = typeof log.details === 'string' ? log.details : JSON.stringify(log.details);
@@ -1213,26 +1693,47 @@ async function loadAuditLogs() {
       );
     });
   } catch (error) {
-    if (error?.stale) return;
+    if (error?.stale || isStale()) return;
     showStatus(error.message, 'error');
     setTableState(els.auditLogsBody, 7, 'İşlem geçmişi yüklenemedi.');
   }
 }
 
 /* 11. Olay Bağlantıları ve Başlatma */
+function setFieldError(inputEl, errorEl, message = '') {
+  if (errorEl) errorEl.textContent = message;
+  if (!inputEl) return;
+  if (message) inputEl.setAttribute('aria-invalid', 'true');
+  else inputEl.removeAttribute('aria-invalid');
+}
+
+function bindLoginFieldReset(inputEl, errorEl) {
+  if (!inputEl) return;
+  inputEl.addEventListener('input', () => {
+    setFieldError(inputEl, errorEl, '');
+    hideAlert(els.loginFeedback);
+  });
+}
+
+bindLoginFieldReset(els.loginUsername, els.loginUsernameError);
+bindLoginFieldReset(els.loginPassword, els.loginPasswordError);
+
 els.loginForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   hideAlert(els.loginFeedback);
-  els.loginUsernameError.textContent = '';
-  els.loginPasswordError.textContent = '';
 
   const username = els.loginUsername.value.trim();
   const password = els.loginPassword.value;
-  if (!username) els.loginUsernameError.textContent = 'Kullanıcı adı zorunludur.';
-  if (!password) els.loginPasswordError.textContent = 'Parola zorunludur.';
-  if (!username || !password) return;
+  setFieldError(els.loginUsername, els.loginUsernameError, username ? '' : 'Kullanıcı adı zorunludur.');
+  setFieldError(els.loginPassword, els.loginPasswordError, password ? '' : 'Parola zorunludur.');
+  if (!username || !password) {
+    (username ? els.loginPassword : els.loginUsername).focus();
+    return;
+  }
 
+  if (els.loginSubmit.disabled) return;
   els.loginSubmit.disabled = true;
+  setBusy([els.loginForm, els.loginSubmit], true);
   try {
     const data = await apiRequest('/auth/login', { method: 'POST', auth: false, body: { username, password } });
     state.token = data.token;
@@ -1243,6 +1744,7 @@ els.loginForm.addEventListener('submit', async (event) => {
   } catch (error) {
     showAlert(els.loginFeedback, error.message, 'error');
   } finally {
+    setBusy([els.loginForm, els.loginSubmit], false);
     els.loginSubmit.disabled = false;
   }
 });
@@ -1261,80 +1763,185 @@ els.btnRefreshStays.addEventListener('click', loadStaysTab);
 els.btnWalkInCheckIn.addEventListener('click', () => openWalkInDialog(els.btnWalkInCheckIn));
 
 handleFormSubmit(els.createRoomTypeForm, async (fd) => {
-  const payload = {
-    name: trimVal(fd, 'name'), capacity: Number(fd.get('capacity')),
-    bedCount: Number(fd.get('bedCount')), defaultPrice: Number(fd.get('defaultPrice')),
-  };
-  if (trimVal(fd, 'squareMeters')) payload.squareMeters = Number(trimVal(fd, 'squareMeters'));
-  if (trimVal(fd, 'description')) payload.description = trimVal(fd, 'description');
+  const form = els.createRoomTypeForm;
+  const name = trimVal(fd, 'name');
+  if (!name || name.length > 50) failFormField(form, 'name', 'Oda türü adı 1 ile 50 karakter arasında olmalıdır.');
+
+  const defaultPriceRaw = trimVal(fd, 'defaultPrice');
+  const defaultPrice = Number(defaultPriceRaw);
+  if (!defaultPriceRaw || !Number.isFinite(defaultPrice) || defaultPrice <= 0 || defaultPrice > 99999999.99) {
+    failFormField(form, 'defaultPrice', 'Varsayılan gecelik fiyat 0’dan büyük geçerli bir sayı olmalıdır.');
+  }
+
+  const capacity = parseIntField(form, fd, 'capacity', 'Kapasite', { min: 1, max: 20 });
+  const bedCount = parseIntField(form, fd, 'bedCount', 'Yatak sayısı', { min: 1, max: 20 });
+
+  const payload = { name, capacity, bedCount, defaultPrice };
+  if (trimVal(fd, 'squareMeters')) {
+    payload.squareMeters = parseIntField(form, fd, 'squareMeters', 'Metrekare', { min: 1, max: 1000 });
+  }
+  const description = trimVal(fd, 'description');
+  if (description) {
+    if (description.length > 1000) failFormField(form, 'description', 'Açıklama en fazla 1000 karakter olabilir.');
+    payload.description = description;
+  }
+
   await apiRequest('/room-types', { method: 'POST', body: payload });
-  els.createRoomTypeForm.reset();
+  form.reset();
+  clearFormInvalid(form);
   showStatus('Yeni oda türü eklendi.', 'success');
   await loadRoomsAndTypes();
 });
 
 handleFormSubmit(els.createRoomForm, async (fd) => {
+  const form = els.createRoomForm;
+  const roomNumber = trimVal(fd, 'roomNumber');
+  if (!roomNumber || roomNumber.length > 10) {
+    failFormField(form, 'roomNumber', 'Oda numarası 1 ile 10 karakter arasında olmalıdır.');
+  }
+
+  const roomTypeId = Number(fd.get('roomTypeId'));
+  if (!Number.isInteger(roomTypeId) || roomTypeId <= 0) {
+    failFormField(form, 'roomTypeId', 'Lütfen listeden bir oda türü seçin.');
+  }
+
+  const floor = parseIntField(form, fd, 'floor', 'Kat', { min: -5, max: 200 });
+
   const payload = {
-    roomTypeId: Number(fd.get('roomTypeId')), roomNumber: trimVal(fd, 'roomNumber'),
-    floor: Number(fd.get('floor')), status: String(fd.get('status') || 'Bos'),
+    roomTypeId,
+    roomNumber,
+    floor,
+    status: String(fd.get('status') || 'Bos'),
     smokingAllowed: $('room-smoking').checked,
   };
-  if (trimVal(fd, 'view')) payload.view = trimVal(fd, 'view');
+  const view = trimVal(fd, 'view');
+  if (view) {
+    if (view.length > 50) failFormField(form, 'view', 'Manzara alanı en fazla 50 karakter olabilir.');
+    payload.view = view;
+  }
+
   await apiRequest('/rooms', { method: 'POST', body: payload });
-  els.createRoomForm.reset();
+  form.reset();
+  clearFormInvalid(form);
   showStatus('Yeni oda eklendi.', 'success');
   await loadRoomsAndTypes();
 });
 
 els.guestSearchForm.addEventListener('submit', (e) => { e.preventDefault(); loadGuests(els.guestSearchInput.value.trim()); });
+els.btnGuestCreate.addEventListener('click', (e) => openCreateGuestDialog(e.currentTarget));
+els.btnGuestBlacklist.addEventListener('click', (e) => openBlacklistDialog(e.currentTarget));
 
-handleFormSubmit(els.createGuestForm, async (fd) => {
-  const payload = { firstName: trimVal(fd, 'firstName'), lastName: trimVal(fd, 'lastName'), phone: trimVal(fd, 'phone') };
-  for (const key of ['email', 'nationalId', 'nationality']) if (trimVal(fd, key)) payload[key] = trimVal(fd, key);
-  await apiRequest('/guests', { method: 'POST', body: payload });
-  els.createGuestForm.reset();
-  $('guest-nationality').value = 'T.C.';
-  showStatus('Yeni misafir kaydı oluşturuldu.', 'success');
-  await loadGuests(els.guestSearchInput.value.trim());
-});
+function shiftIsoDate(isoDate, days) {
+  const date = new Date(`${isoDate}T12:00:00`);
+  if (Number.isNaN(date.getTime())) return '';
+  date.setDate(date.getDate() + days);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function syncDateRangePair(checkInEl, checkOutEl) {
+  if (!checkInEl || !checkOutEl) return;
+  const minCheckIn = todayIso(0);
+  if (!checkInEl.min) checkInEl.min = minCheckIn;
+  const nextDay = shiftIsoDate(checkInEl.value, 1);
+  if (!nextDay) return;
+  checkOutEl.min = nextDay;
+  if (!checkOutEl.value || checkOutEl.value <= checkInEl.value) {
+    checkOutEl.value = nextDay;
+  }
+}
+
+function bindDateRangePair(checkInEl, checkOutEl) {
+  if (!checkInEl || !checkOutEl) return;
+  const sync = () => syncDateRangePair(checkInEl, checkOutEl);
+  checkInEl.addEventListener('change', sync);
+  checkInEl.addEventListener('input', sync);
+  sync();
+}
+
+function getDateRangeError(checkIn, checkOut) {
+  if (!checkIn || !checkOut) return 'Lütfen geçerli giriş ve çıkış tarihleri seçin.';
+  if (checkOut <= checkIn) return 'Çıkış tarihi, giriş tarihinden sonraki bir gün olmalıdır.';
+  return '';
+}
 
 els.availabilityForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   const checkIn = els.availCheckIn.value;
   const checkOut = els.availCheckOut.value;
   const roomTypeId = els.availRoomType.value;
+  const dateError = getDateRangeError(checkIn, checkOut);
+  if (dateError) {
+    showStatus(dateError, 'error');
+    (!checkIn ? els.availCheckIn : els.availCheckOut).focus();
+    return;
+  }
+  clearStatus();
+  const isStale = beginLoad('availability');
   setTableState(els.availabilityBody, 4, 'Sorgulanıyor...');
 
   try {
     const data = await apiRequest(
       `/reservations/availability?checkIn=${encodeURIComponent(checkIn)}&checkOut=${encodeURIComponent(checkOut)}&roomTypeId=${encodeURIComponent(roomTypeId)}`,
     );
+    if (isStale()) return;
     renderTable(els.availabilityBody, 4, data.items || [], 'Bu tarihlerde müsait oda bulunamadı.', (room) => row(
       numCell(room.roomNumber), numCell(String(room.floor)), numCell(formatCurrency(room.totalPrice)),
       cell(actionBtn('Formda seç', 'secondary', () => {
         els.resRoomSelect.value = String(room.id);
         els.resCheckIn.value = checkIn;
         els.resCheckOut.value = checkOut;
+        syncDateRangePair(els.resCheckIn, els.resCheckOut);
         els.resGuestSelect.focus();
       })),
     ));
   } catch (error) {
-    if (error?.stale) return;
+    if (error?.stale || isStale()) return;
     showStatus(error.message, 'error');
     setTableState(els.availabilityBody, 4, 'Müsaitlik sorgulanamadı.');
   }
 });
 
 handleFormSubmit(els.createReservationForm, async (fd) => {
+  const form = els.createReservationForm;
+  const guestId = Number(trimVal(fd, 'guestId'));
+  if (!Number.isInteger(guestId) || guestId <= 0) {
+    failFormField(form, 'guestId', 'Lütfen listeden bir misafir seçin.');
+  }
+
+  const roomId = Number(trimVal(fd, 'roomId'));
+  if (!Number.isInteger(roomId) || roomId <= 0) {
+    failFormField(form, 'roomId', 'Lütfen listeden bir oda seçin.');
+  }
+
+  const checkIn = String(fd.get('checkIn') || '');
+  const checkOut = String(fd.get('checkOut') || '');
+  const dateError = getDateRangeError(checkIn, checkOut);
+  if (dateError) {
+    failFormField(form, !checkIn ? 'checkIn' : 'checkOut', dateError);
+  }
+
+  const adults = parseIntField(form, fd, 'adults', 'Yetişkin sayısı', { min: 1, max: 20, defaultValue: 1 });
+  const children = parseIntField(form, fd, 'children', 'Çocuk sayısı', { min: 0, max: 20, defaultValue: 0 });
+  const prepaymentRaw = trimVal(fd, 'prepaymentAmount');
+  const prepaymentAmount = prepaymentRaw === '' ? 0 : Number(prepaymentRaw);
+  if (!Number.isFinite(prepaymentAmount) || prepaymentAmount < 0 || prepaymentAmount > 99999999.99) {
+    failFormField(form, 'prepaymentAmount', 'Ön ödeme tutarı 0 veya daha büyük geçerli bir sayı olmalıdır.');
+  }
+
   const data = await apiRequest('/reservations', {
     method: 'POST',
     body: {
-      guestId: Number(fd.get('guestId')), roomId: Number(fd.get('roomId')),
-      checkIn: String(fd.get('checkIn')), checkOut: String(fd.get('checkOut')),
-      adults: Number(fd.get('adults') || 1), children: Number(fd.get('children') || 0),
-      prepaymentAmount: Number(fd.get('prepaymentAmount') || 0), status: String(fd.get('status') || 'Onaylandi'),
+      guestId, roomId,
+      checkIn, checkOut,
+      adults, children,
+      prepaymentAmount, status: String(fd.get('status') || 'Onaylandi'),
     },
   });
+  form.reset();
+  clearFormInvalid(form);
+  els.resCheckIn.value = els.availCheckIn.value || todayIso(0);
+  els.resCheckOut.value = els.availCheckOut.value || todayIso(2);
+  syncDateRangePair(els.resCheckIn, els.resCheckOut);
   showStatus(`Rezervasyon oluşturuldu (${data?.reservation?.reservationCode || '#' + data?.reservation?.id}).`, 'success');
   await loadReservationsTab();
 });
@@ -1345,20 +1952,55 @@ els.auditFilterForm.addEventListener('submit', (e) => { e.preventDefault(); load
 els.dialogCloseBtn.addEventListener('click', closeDialog);
 els.dialogCancelBtn.addEventListener('click', closeDialog);
 els.dialog.addEventListener('cancel', (e) => { e.preventDefault(); closeDialog(); });
+els.dialog.addEventListener('click', (event) => {
+  if (event.target !== els.dialog || event.detail === 0) return;
+  const rect = els.dialog.getBoundingClientRect();
+  const clickedInside =
+    event.clientX >= rect.left &&
+    event.clientX <= rect.right &&
+    event.clientY >= rect.top &&
+    event.clientY <= rect.bottom;
+  if (!clickedInside) closeDialog();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && els.dialog.open) {
+    e.preventDefault();
+    closeDialog();
+  }
+});
 
+els.dialogForm.addEventListener('input', (e) => e.target?.removeAttribute?.('aria-invalid'));
+els.dialogForm.addEventListener('change', (e) => e.target?.removeAttribute?.('aria-invalid'));
 els.dialogForm.addEventListener('submit', async (event) => {
   event.preventDefault();
-  if (!state.dialogSubmitHandler) return;
+  if (!state.dialogSubmitHandler || els.dialogSubmitBtn.disabled) return;
+  clearFormInvalid(els.dialogForm);
   hideAlert(els.dialogFeedback);
   els.dialogSubmitBtn.disabled = true;
+  setBusy([els.dialogForm, els.dialogSubmitBtn], true);
   try {
     await state.dialogSubmitHandler(new FormData(els.dialogForm));
     closeDialog();
   } catch (error) {
     if (!error?.stale) showAlert(els.dialogFeedback, error.message, 'error');
   } finally {
+    setBusy([els.dialogForm, els.dialogSubmitBtn], false);
     els.dialogSubmitBtn.disabled = false;
   }
 });
+
+bindDateRangePair(els.availCheckIn, els.availCheckOut);
+bindDateRangePair(els.resCheckIn, els.resCheckOut);
+
+const loginPwdToggle = $('login-password-toggle');
+if (loginPwdToggle && els.loginPassword) {
+  loginPwdToggle.addEventListener('click', () => {
+    const visible = els.loginPassword.type === 'password';
+    els.loginPassword.type = visible ? 'text' : 'password';
+    loginPwdToggle.textContent = visible ? 'Gizle' : 'Göster';
+    loginPwdToggle.setAttribute('aria-pressed', String(visible));
+    loginPwdToggle.setAttribute('aria-label', visible ? 'Parolayı gizle' : 'Parolayı göster');
+  });
+}
 
 restoreSession();
