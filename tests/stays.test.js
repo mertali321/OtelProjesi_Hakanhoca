@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import test from 'node:test';
 import express from 'express';
-import { createStayModel } from '../src/models/stayModel.js';
+import { createStayRepository } from '../src/repositories/stayRepository.js';
 import { createStayService } from '../src/services/stayService.js';
 import { createStayController } from '../src/controllers/stayController.js';
 import { createPaymentRoutes, createStayRoutes } from '../src/routes/stayRoutes.js';
@@ -675,7 +675,7 @@ function createFakePool(overrides = {}) {
 async function startServer(t, poolOptions) {
   const pool = createFakePool(poolOptions);
   const authService = createFakeAuthService();
-  const stayModel = createStayModel(pool, { onlineBookingEnabled: poolOptions?.onlineBookingEnabled ?? false });
+  const stayModel = createStayRepository(pool, { onlineBookingEnabled: poolOptions?.onlineBookingEnabled ?? false });
   const stayService = createStayService(stayModel);
   const stayController = createStayController(stayService);
 

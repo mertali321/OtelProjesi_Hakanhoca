@@ -1,3 +1,5 @@
+import { toExtraServiceEntity as mapExtraServiceRow } from '../entities/RoomEntity.js';
+
 const extraServiceColumns = `
   hizmet_id AS id,
   hizmet_adi AS name,
@@ -15,22 +17,9 @@ const columnMap = {
   description: 'aciklama',
 };
 
-function mapExtraServiceRow(row) {
-  if (!row) {
-    return null;
-  }
+// Ek hizmet satır dönüşümü src/entities/RoomEntity.js içindeki toExtraServiceEntity ile yapılır.
 
-  return {
-    id: Number(row.id),
-    name: row.name,
-    category: row.category ?? null,
-    unitPrice: Number(row.unitPrice),
-    vatRate: row.vatRate === null || row.vatRate === undefined ? 20 : Number(row.vatRate),
-    description: row.description ?? null,
-  };
-}
-
-export function createExtraServiceModel(pool) {
+export function createExtraServiceRepository(pool) {
   /**
    * Amaç: Tek bir ek hizmeti kimliğine göre getirir.
    * Tablolar: EkHizmet (okuma).

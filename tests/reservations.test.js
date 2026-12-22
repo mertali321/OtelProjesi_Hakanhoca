@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import test from 'node:test';
 import express from 'express';
-import { createReservationModel } from '../src/models/reservationModel.js';
+import { createReservationRepository } from '../src/repositories/reservationRepository.js';
 import { createReservationService } from '../src/services/reservationService.js';
 import { createReservationController } from '../src/controllers/reservationController.js';
 import { createReservationRoutes } from '../src/routes/reservationRoutes.js';
@@ -623,7 +623,7 @@ function createFakePool({
 async function startServer(t, poolOptions) {
   const pool = createFakePool(poolOptions);
   const authService = createFakeAuthService();
-  const reservationModel = createReservationModel(pool, {
+  const reservationModel = createReservationRepository(pool, {
     onlineBookingEnabled: poolOptions?.onlineBookingEnabled ?? false,
   });
   const reservationService = createReservationService(reservationModel);

@@ -287,7 +287,7 @@ function extractFirstProcedureRow(resultSets) {
   return resultSets[0] ?? null;
 }
 
-export function createStayModel(pool, { onlineBookingEnabled = false } = {}) {
+export function createStayRepository(pool, { onlineBookingEnabled = false } = {}) {
   return {
     /**
      * Amaç: Tanımlı tüm ek hizmetleri kimlik sırasıyla listeler.

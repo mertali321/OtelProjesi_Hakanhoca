@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import test from 'node:test';
 import express from 'express';
-import { createRoomTypeModel } from '../src/models/roomTypeModel.js';
+import { createRoomTypeRepository } from '../src/repositories/roomTypeRepository.js';
 import { createRoomTypeService } from '../src/services/roomTypeService.js';
 import { createRoomTypeController } from '../src/controllers/roomTypeController.js';
 import { createRoomTypeRoutes } from '../src/routes/roomTypeRoutes.js';
@@ -149,7 +149,7 @@ async function startServer(t, pool = createMockPool()) {
   const app = express();
   app.use(express.json({ limit: '16kb' }));
 
-  const model = createRoomTypeModel(pool);
+  const model = createRoomTypeRepository(pool);
   const service = createRoomTypeService(model);
   const controller = createRoomTypeController(service);
   const authService = createMockAuthService();

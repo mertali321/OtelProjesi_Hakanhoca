@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import express from 'express';
-import { createReportModel } from '../src/models/reportModel.js';
+import { createReportRepository } from '../src/repositories/reportRepository.js';
 import { createReportService } from '../src/services/reportService.js';
 import { createReportController } from '../src/controllers/reportController.js';
 import { createReportRoutes } from '../src/routes/reportRoutes.js';
@@ -331,7 +331,7 @@ function createFakePool({
 async function startServer(t, poolOptions) {
   const pool = createFakePool(poolOptions);
   const authService = createFakeAuthService();
-  const reportModel = createReportModel(pool, { onlineBookingEnabled: poolOptions?.onlineBookingEnabled ?? false });
+  const reportModel = createReportRepository(pool, { onlineBookingEnabled: poolOptions?.onlineBookingEnabled ?? false });
   const reportService = createReportService(reportModel);
   const reportController = createReportController(reportService);
 

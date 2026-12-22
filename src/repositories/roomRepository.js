@@ -1,3 +1,5 @@
+import { toRoomEntity as mapRoom } from '../entities/RoomEntity.js';
+
 const roomSelectColumns = `
   o.oda_id AS id,
   o.oda_tipi_id AS roomTypeId,
@@ -24,24 +26,9 @@ const patchColumnMap = {
   smokingAllowed: 'sigara_icilebilir_mi',
 };
 
-function mapRoom(row) {
-  if (!row) {
-    return null;
-  }
+// Oda satır dönüşümü src/entities/RoomEntity.js içindeki toRoomEntity ile yapılır.
 
-  return {
-    id: Number(row.id),
-    roomTypeId: Number(row.roomTypeId),
-    roomTypeName: row.roomTypeName,
-    roomNumber: row.roomNumber,
-    floor: Number(row.floor),
-    status: row.status,
-    view: row.view ?? null,
-    smokingAllowed: Boolean(row.smokingAllowed),
-  };
-}
-
-export function createRoomModel(pool) {
+export function createRoomRepository(pool) {
   return {
     async findAll(filters = {}) {
       const conditions = [];

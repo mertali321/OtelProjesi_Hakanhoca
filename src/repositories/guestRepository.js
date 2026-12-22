@@ -28,7 +28,7 @@ const fieldColumnMap = {
   blacklistReason: 'kara_liste_nedeni',
 };
 
-export function createGuestModel(pool) {
+export function createGuestRepository(pool) {
   return {
     async findAll({ search, blacklisted, limit = 50, offset = 0 } = {}) {
       const conditions = [];

@@ -4,7 +4,7 @@ import test from 'node:test';
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import { createCustomerAuthRouter } from '../src/routes/customerAuthRoutes.js';
-import { createCustomerAuthModel } from '../src/models/customerAuthModel.js';
+import { createCustomerAuthRepository } from '../src/repositories/customerAuthRepository.js';
 import { CUSTOMER_TOKEN_AUDIENCE } from '../src/services/customerAuthService.js';
 import { errorHandler } from '../src/middlewares/errorHandler.js';
 import { verifyPassword } from '../src/utils/password.js';
@@ -229,7 +229,7 @@ test('duplicate username rolls back the inserted guest and returns a sanitized 4
 
 test('commit failure rolls back both records before release', async () => {
   const pool = createFakePool({ failCommit: true });
-  await assert.rejects(createCustomerAuthModel(pool).register({ ...registration, passwordHash: 'test-hash' }));
+  await assert.rejects(createCustomerAuthRepository(pool).register({ ...registration, passwordHash: 'test-hash' }));
   assert.deepEqual(pool.events, ['begin', 'insertGuest', 'insertUser', 'commit', 'rollback', 'release']);
   assert.equal(pool.users.size, 0);
   assert.equal(pool.guests.size, 0);
@@ -237,6 +237,6 @@ test('commit failure rolls back both records before release', async () => {
 
 test('rollback failure destroys the connection instead of returning it to the pool', async () => {
   const pool = createFakePool({ failUserInsert: true, failRollback: true });
-  await assert.rejects(createCustomerAuthModel(pool).register({ ...registration, passwordHash: 'test-hash' }), { code: 'ER_DUP_ENTRY' });
+  await assert.rejects(createCustomerAuthRepository(pool).register({ ...registration, passwordHash: 'test-hash' }), { code: 'ER_DUP_ENTRY' });
   assert.deepEqual(pool.events, ['begin', 'insertGuest', 'insertUser', 'rollback', 'destroy']);
 });

@@ -1,4 +1,4 @@
-export function createHealthModel(pool, { onlineBookingEnabled = false } = {}) {
+export function createHealthRepository(pool, { onlineBookingEnabled = false } = {}) {
   return {
     async checkDatabase() {
       await pool.execute('SELECT 1');

@@ -1,6 +1,8 @@
 services:
   db:
-    image: mysql:8.4
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.db
     # Resmî imaj, MYSQL_DATABASE veritabanını SQL dosyalarından önce oluşturur.
     command:
       - --log-bin-trust-function-creators=1
@@ -16,9 +18,8 @@ services:
       TZ: Europe/Istanbul
     volumes:
       - otel_mysql_data:/var/lib/mysql
-      - ./sql:/opt/otel/sql:ro
-      - ./docker/mysql-init.sh:/docker-entrypoint-initdb.d/10-otel-init.sh:ro
-      - ./docker/mysql-healthcheck.sh:/opt/otel/mysql-healthcheck.sh:ro
+    ports:
+      - "127.0.0.1:${DB_EXTERNAL_PORT:-3307}:3306"
     networks:
       - hotel
     healthcheck:
@@ -43,6 +44,10 @@ services:
       DB_ALLOW_PUBLIC_KEY_RETRIEVAL: "1"
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       ONLINE_BOOKING_ENABLED: ${ONLINE_BOOKING_ENABLED:-0}
+      LOG_DIR: /app/logs
+      TZ: Europe/Istanbul
+    volumes:
+      - otel_app_logs:/app/logs
     ports:
       - "127.0.0.1:${PORT:-3000}:3000"
     depends_on:
@@ -60,6 +65,7 @@ services:
 
 volumes:
   otel_mysql_data:
+  otel_app_logs:
 
 networks:
   hotel:

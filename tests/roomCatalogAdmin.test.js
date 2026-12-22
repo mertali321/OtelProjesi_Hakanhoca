@@ -2,16 +2,16 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import test from 'node:test';
 import express from 'express';
-import { createExtraServiceModel } from '../src/models/extraServiceModel.js';
+import { createExtraServiceRepository } from '../src/repositories/extraServiceRepository.js';
 import { createExtraServiceService } from '../src/services/extraServiceService.js';
 import { createExtraServiceController } from '../src/controllers/extraServiceController.js';
 import { createExtraServiceRoutes } from '../src/routes/extraServiceRoutes.js';
-import { createRoomTypeModel } from '../src/models/roomTypeModel.js';
-import { createIncludedServiceModel } from '../src/models/includedServiceModel.js';
+import { createRoomTypeRepository } from '../src/repositories/roomTypeRepository.js';
+import { createIncludedServiceRepository } from '../src/repositories/includedServiceRepository.js';
 import { createRoomTypeService } from '../src/services/roomTypeService.js';
 import { createRoomTypeController } from '../src/controllers/roomTypeController.js';
 import { createRoomTypeRoutes } from '../src/routes/roomTypeRoutes.js';
-import { createSeasonPriceModel } from '../src/models/seasonPriceModel.js';
+import { createSeasonPriceRepository } from '../src/repositories/seasonPriceRepository.js';
 import { createSeasonPriceService } from '../src/services/seasonPriceService.js';
 import { createSeasonPriceController } from '../src/controllers/seasonPriceController.js';
 import { createSeasonPriceRoutes } from '../src/routes/seasonPriceRoutes.js';
@@ -328,16 +328,16 @@ async function createTestServer(poolOptions = {}) {
   const app = express();
   app.use(express.json());
 
-  const roomTypeModel = createRoomTypeModel(pool);
-  const includedServiceModel = createIncludedServiceModel(pool);
+  const roomTypeModel = createRoomTypeRepository(pool);
+  const includedServiceModel = createIncludedServiceRepository(pool);
   const roomTypeService = createRoomTypeService(roomTypeModel, includedServiceModel);
   app.use('/api/v1/room-types', createRoomTypeRoutes(createRoomTypeController(roomTypeService), authService));
 
-  const extraServiceModel = createExtraServiceModel(pool);
+  const extraServiceModel = createExtraServiceRepository(pool);
   const extraServiceService = createExtraServiceService(extraServiceModel);
   app.use('/api/v1/extra-services', createExtraServiceRoutes(createExtraServiceController(extraServiceService), authService));
 
-  const seasonPriceModel = createSeasonPriceModel(pool);
+  const seasonPriceModel = createSeasonPriceRepository(pool);
   const seasonPriceService = createSeasonPriceService(seasonPriceModel);
   app.use('/api/v1/season-prices', createSeasonPriceRoutes(createSeasonPriceController(seasonPriceService), authService));
 

@@ -7,7 +7,7 @@ Veritabanı dersi için Node.js, Express ve MySQL ile geliştirilen otel yöneti
 | Klasör / Dosya | Görevi |
 | --- | --- |
 | `sql/` | MySQL şeması (`01`–`07`), demo verisi (`08`, `11`), online tutma ve kademeli kilit (`09`, `10`) |
-| `src/routes/`, `controllers/`, `services/`, `models/` | 4 katmanlı MVC arka uç, parametreli `mysql2` sorguları ve satır kilidi (`roomInventory.js`) |
+| `src/entities/`, `repositories/`, `services/`, `controllers/`, `routes/` | 4 katmanlı mimari (Entity, Repository, Service, Controller), parametreli `mysql2` sorguları ve satır kilidi (`roomInventory.js`) |
 | `public/booking/` | **Zeytin & Taş Butik Otel** müşteri vitrini ve online rezervasyon ekranı |
 | `public/index.html`, `public/app.js`, `public/rooms/` | Resepsiyon/yönetici paneli (`/panel/`) ve oda/fiyat/ekstra yönetim ekranı (`/panel/rooms/`) |
 | `tests/`, `postman/` | Otomatik birim/entegrasyon testleri ve Postman koleksiyonu |
@@ -23,5 +23,5 @@ Müşteri sitesi (`http://127.0.0.1:3003/booking/`), personel paneli (`http://12
 - [Veritabanı Şeması ve İlişkileri](docs/DATABASE.md)
 - [API Sözleşmesi ve Postman](docs/API.md)
 - [Yerel Kurulum](docs/SETUP.md)
-- [Dağıtım Rehberi (Vercel / Docker)](docs/DEPLOYMENT.md)
+- [Dağıtım ve Çalıştırma Rehberi (Windows Docker Desktop)](docs/DEPLOYMENT.md)
 - [İlerleme Kaydı](PROGRESS.md) ve [Proje Devir Özeti](PROJECT_HANDOFF.md)

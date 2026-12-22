@@ -15,11 +15,12 @@ function validateCredentials(body) {
   return { username: body.username.trim(), password: body.password };
 }
 
-export function createAuthController(authService) {
+export function createAuthController(authService, logger) {
   return {
     async login(request, response) {
       const { username, password } = validateCredentials(request.body);
       const result = await authService.login(username, password);
+      logger?.info('AUTH', 'Personel girişi başarılı', { username, role: result.user?.role });
       response.status(200).json(result);
     },
 

@@ -137,7 +137,7 @@ async function lockEditableReservation(connection, id, initialRoomId, fields) {
   return reservation;
 }
 
-export function createReservationModel(pool, { onlineBookingEnabled = false } = {}) {
+export function createReservationRepository(pool, { onlineBookingEnabled = false } = {}) {
   return {
     onlineBookingEnabled: Boolean(onlineBookingEnabled),
     /**

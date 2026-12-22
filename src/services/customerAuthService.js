@@ -4,6 +4,7 @@ import { verifyPassword } from '../utils/password.js';
 import { createAppError } from '../utils/errors.js';
 import { isPlainObject, validationError } from '../utils/validators.js';
 import { TOKEN_TTL_SECONDS, createAccessToken, verifyAccessToken } from '../utils/token.js';
+import { toPublicCustomerUser as publicCustomer } from '../entities/UserEntity.js';
 
 const deriveKey = promisify(pbkdf2);
 const passwordIterations = 600000;
@@ -47,9 +48,7 @@ function isActiveCustomer(user) {
     && Number.isSafeInteger(Number(user.guestId)) && Number(user.guestId) > 0;
 }
 
-function publicCustomer(user) {
-  return { id: Number(user.id), guestId: Number(user.guestId), username: user.username, role: 'Misafir' };
-}
+// Müşteri güvenli DTO dönüşümü src/entities/UserEntity.js (toPublicCustomerUser) üzerinden yapılır.
 
 function sessionResponse(user, jwtSecret) {
   const token = createAccessToken(Number(user.id), jwtSecret, CUSTOMER_TOKEN_AUDIENCE);

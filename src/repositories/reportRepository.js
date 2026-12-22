@@ -140,7 +140,7 @@ function mapActiveHold(row) {
   };
 }
 
-export function createReportModel(pool, { onlineBookingEnabled = false } = {}) {
+export function createReportRepository(pool, { onlineBookingEnabled = false } = {}) {
   return {
     async findTodayArrivals() {
       const [rows] = await pool.execute(

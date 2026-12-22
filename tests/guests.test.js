@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import test from 'node:test';
 import express from 'express';
-import { createGuestModel } from '../src/models/guestModel.js';
+import { createGuestRepository } from '../src/repositories/guestRepository.js';
 import { createGuestService } from '../src/services/guestService.js';
 import { createGuestController } from '../src/controllers/guestController.js';
 import { createGuestRoutes } from '../src/routes/guestRoutes.js';
@@ -166,7 +166,7 @@ async function startTestServer(t, pool) {
   const app = express();
   app.use(express.json({ limit: '16kb' }));
 
-  const guestModel = createGuestModel(pool);
+  const guestModel = createGuestRepository(pool);
   const guestService = createGuestService(guestModel);
   const guestController = createGuestController(guestService);
   const authService = createMockAuthService();

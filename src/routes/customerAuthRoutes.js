@@ -1,12 +1,16 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { createCustomerAuthModel } from '../models/customerAuthModel.js';
+import { createCustomerAuthRepository } from '../repositories/customerAuthRepository.js';
 import { createCustomerAuthService } from '../services/customerAuthService.js';
+import { createCustomerAuthController } from '../controllers/customerAuthController.js';
 import { createAuthenticate, noStore } from '../middlewares/auth.js';
 import { createAppError } from '../utils/errors.js';
 
 export function createCustomerAuthenticate({ pool, jwtSecret, service: existingService }) {
-  const service = existingService ?? createCustomerAuthService({ model: createCustomerAuthModel(pool), jwtSecret });
+  const service = existingService ?? createCustomerAuthService({
+    model: createCustomerAuthRepository(pool),
+    jwtSecret,
+  });
   return createAuthenticate(service, {
     property: 'customer',
     cacheControlNoStore: true,
@@ -16,7 +20,8 @@ export function createCustomerAuthenticate({ pool, jwtSecret, service: existingS
 
 export function createCustomerAuthRouter({ pool, jwtSecret }) {
   const router = Router();
-  const service = createCustomerAuthService({ model: createCustomerAuthModel(pool), jwtSecret });
+  const service = createCustomerAuthService({ model: createCustomerAuthRepository(pool), jwtSecret });
+  const controller = createCustomerAuthController(service);
   // Kayıt ve giriş, IP başına aynı 15 dakikalık bütçeyi kullanır.
   const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -29,15 +34,9 @@ export function createCustomerAuthRouter({ pool, jwtSecret }) {
   });
 
   router.use(noStore);
-  router.post('/register', authLimiter, async (request, response) => {
-    response.status(201).json(await service.register(request.body));
-  });
-  router.post('/login', authLimiter, async (request, response) => {
-    response.status(200).json(await service.login(request.body));
-  });
-  router.get('/me', createCustomerAuthenticate({ pool, jwtSecret, service }), (request, response) => {
-    response.status(200).json({ user: request.customer });
-  });
+  router.post('/register', authLimiter, controller.register);
+  router.post('/login', authLimiter, controller.login);
+  router.get('/me', createCustomerAuthenticate({ pool, jwtSecret, service }), controller.me);
 
   return router;
 }

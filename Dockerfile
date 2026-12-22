@@ -8,6 +8,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --chown=node:node src ./src
 COPY --chown=node:node public ./public
+RUN mkdir -p /app/logs && chown -R node:node /app/logs
 USER node
 
 EXPOSE 3000

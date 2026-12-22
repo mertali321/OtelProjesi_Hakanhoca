@@ -33,7 +33,7 @@ async function queryIncludedItems(executor, roomTypeId) {
   };
 }
 
-export function createIncludedServiceModel(pool) {
+export function createIncludedServiceRepository(pool) {
   return {
     /**
      * Amaç: Bir oda tipine tanımlı ücretsiz ek hizmetleri listeler.

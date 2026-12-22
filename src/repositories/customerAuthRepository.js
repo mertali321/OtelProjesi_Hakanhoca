@@ -6,7 +6,7 @@ const customerColumns = `
   k.aktif_mi AS accountActive
 `;
 
-export function createCustomerAuthModel(pool) {
+export function createCustomerAuthRepository(pool) {
   return {
     async register({ username, passwordHash, firstName, lastName, phone, email }) {
       const connection = await pool.getConnection();

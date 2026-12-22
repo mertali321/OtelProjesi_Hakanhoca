@@ -1,63 +1,12 @@
 import { createAppError } from '../utils/errors.js';
+import {
+  toRfidCardEntity as mapCard,
+  toRfidEnrollmentEntity as mapEnrollment,
+  toRfidLogEntity as mapLog,
+} from '../entities/RfidEntity.js';
 
 function toNullableNumber(value) {
   return value === null || value === undefined ? null : Number(value);
-}
-
-function mapCard(row) {
-  if (!row) {
-    return null;
-  }
-
-  return {
-    id: Number(row.kart_id),
-    uid: row.kart_uid,
-    cardType: row.kart_tipi,
-    roomId: toNullableNumber(row.oda_id),
-    roomNumber: row.oda_numarasi ?? null,
-    label: row.etiket ?? null,
-    isActive: Boolean(row.aktif_mi),
-    createdAt: row.created_at ?? null,
-    updatedAt: row.updated_at ?? null,
-  };
-}
-
-function mapEnrollment(row) {
-  if (!row) {
-    return {
-      active: false,
-      expiresAt: null,
-      capturedUid: null,
-      capturedAt: null,
-    };
-  }
-
-  const flagActive = Boolean(row.tanimlama_modu_aktif);
-  const notExpired = row.not_expired === undefined || row.not_expired === null
-    ? true
-    : Boolean(row.not_expired);
-
-  return {
-    active: flagActive && notExpired,
-    expiresAt: row.tanimlama_modu_bitis ?? null,
-    capturedUid: row.son_yakalanan_uid ?? null,
-    capturedAt: row.son_yakalanan_zaman ?? null,
-  };
-}
-
-function mapLog(row) {
-  return {
-    id: Number(row.rfid_log_id),
-    uid: row.kart_uid,
-    cardId: toNullableNumber(row.kart_id),
-    roomId: toNullableNumber(row.oda_id),
-    roomNumber: row.oda_numarasi ?? null,
-    stayId: toNullableNumber(row.konaklama_id),
-    result: row.sonuc,
-    action: row.aksiyon,
-    detail: row.detay,
-    scannedAt: row.okutma_zamani,
-  };
 }
 
 function resolvePresenceState(stayRow) {
@@ -123,7 +72,7 @@ async function fetchEnrollment(executor) {
   return mapEnrollment(rows[0] ?? null);
 }
 
-export function createRfidModel(pool) {
+export function createRfidRepository(pool) {
   return {
     async scanCard({ uid, targetRoomId = null, userId = null }) {
       const connection = await pool.getConnection();
@@ -310,7 +259,8 @@ export function createRfidModel(pool) {
         const roomNumber = stay.oda_numarasi ?? card.oda_numarasi ?? null;
 
         const [presenceRows] = await connection.execute(
-          `SELECT oda_id, odada_mi, aktif_konaklama_id
+          `SELECT oda_id, odada_mi, aktif_konaklama_id, son_kart_uid, son_okutma_zamani,
+                  TIMESTAMPDIFF(SECOND, son_okutma_zamani, NOW()) AS gecen_saniye
            FROM OdaRfidDurum
            WHERE oda_id = ?
            LIMIT 1
@@ -318,11 +268,47 @@ export function createRfidModel(pool) {
           [cardRoomId],
         );
         const presenceRow = presenceRows[0] ?? null;
-        const currentlyInside = Boolean(
-          presenceRow
-          && presenceRow.odada_mi
-          && Number(presenceRow.aktif_konaklama_id) === stayId,
+        // Aktif konaklama icin daha once hic okutma yapilmadiysa (HenuzGirmedi)
+        // ilk okutma daima "Odada" (ROOM_ENTER) olarak baslar.
+        const hasPresenceForCurrentStay = Boolean(
+          presenceRow && Number(presenceRow.aktif_konaklama_id) === stayId,
         );
+        const currentlyInside = Boolean(
+          hasPresenceForCurrentStay && Number(presenceRow.odada_mi) === 1,
+        );
+
+        const cooldownSeconds = Number(process.env.RFID_TOGGLE_COOLDOWN_SECONDS || 3);
+        const elapsedSeconds = presenceRow?.gecen_saniye;
+        const isRapidDuplicateScan = Boolean(
+          hasPresenceForCurrentStay
+          && presenceRow.son_kart_uid === uid
+          && elapsedSeconds !== null
+          && elapsedSeconds !== undefined
+          && Number.isFinite(Number(elapsedSeconds))
+          && Number(elapsedSeconds) >= 0
+          && Number(elapsedSeconds) < cooldownSeconds,
+        );
+
+        if (isRapidDuplicateScan) {
+          await connection.commit();
+          transactionStarted = false;
+          return {
+            allowed: true,
+            code: currentlyInside ? 'ROOM_ENTER' : 'ROOM_EXIT',
+            cardType: 'OdaKarti',
+            uid,
+            label: cardLabel,
+            roomId: cardRoomId,
+            roomNumber,
+            stayId,
+            inRoom: currentlyInside,
+            autoCheckedOut: false,
+            debounced: true,
+            message: currentlyInside
+              ? 'Kart az önce okutuldu, misafir odada kalmaya devam ediyor'
+              : 'Kart az önce okutuldu, mevcut çıkış durumu korundu',
+          };
+        }
 
         if (!currentlyInside) {
           await connection.execute(

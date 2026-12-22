@@ -1,11 +1,11 @@
-// Yerel Docker MySQL demo ortamında 'yonetici' ve 'resepsiyon' parolalarını günceller.
+// Windows Docker Desktop MySQL demo ortamında 'yonetici' ve 'resepsiyon' parolalarını günceller.
 // Kullanım: npm run demo:staff-password -- <YeniParola> [composeProjectName]
 import { pbkdf2Sync, randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 
 // Parolayı önce CLI argümanından, yoksa ortam değişkeninden al (varsayılan parola YOKTUR).
 const password = process.argv[2] ?? process.env.DEMO_STAFF_PASSWORD;
-const project = process.argv[3] || 'otel-booking-mxa7v8yg';
+const project = process.argv[3] || 'otel-local';
 
 if (!password || password.length < 8) {
   console.error('Hata: En az 8 karakterli bir parola verin.');
@@ -22,17 +22,16 @@ const hash = `pbkdf2:sha256:600000$${salt}$${digest}`;
 const shellScript = `
 set -e
 MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE" <<'SQL'
-UPDATE Kullanici SET sifre_hash = '${hash}' WHERE kullanici_adi IN ('yonetici', 'resepsiyon');
+UPDATE Kullanici SET sifre_hash = '${hash}', aktif_mi = 1 WHERE kullanici_adi IN ('yonetici', 'resepsiyon');
 SQL
 `;
 
-// WSL içindeki Docker Compose 'db' konteynerinde SQL güncellemesini çalıştır.
+// Windows Docker Desktop üzerindeki 'db' konteynerinde SQL güncellemesini çalıştır.
 const args = [
-  '-d', 'Ubuntu', '-u', 'root', '--',
-  'docker', 'compose', '-p', project, '-f', 'compose.yaml',
+  'compose', '-p', project, '-f', 'compose.yaml',
   'exec', '-T', 'db', 'sh',
 ];
-const result = spawnSync('wsl', args, {
+const result = spawnSync('docker', args, {
   input: shellScript,
   encoding: 'utf8',
   stdio: ['pipe', 'inherit', 'inherit'],

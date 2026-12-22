@@ -291,7 +291,7 @@ function expectedHoldServices(requestedServices, freeServiceIds) {
     .sort((a, b) => a.serviceId - b.serviceId);
 }
 
-export function createBookingModel(pool) {
+export function createBookingRepository(pool) {
   /**
    * Amaç: Müşteriye ait tutma kaydı ve ilgili oda üzerinde kilit sırasını koruyarak transaction çalıştırır.
    * Tablolar: Misafir, RezervasyonTutma, Oda (okuma/kilitleme).

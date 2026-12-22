@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import test from 'node:test';
 import express from 'express';
-import { createRoomModel } from '../src/models/roomModel.js';
+import { createRoomRepository } from '../src/repositories/roomRepository.js';
 import { createRoomService } from '../src/services/roomService.js';
 import { createRoomController } from '../src/controllers/roomController.js';
 import { createRoomRoutes } from '../src/routes/roomRoutes.js';
@@ -194,7 +194,7 @@ function createFakePool({
 async function startServer(t, poolOptions) {
   const pool = createFakePool(poolOptions);
   const authService = createFakeAuthService();
-  const roomModel = createRoomModel(pool);
+  const roomModel = createRoomRepository(pool);
   const roomService = createRoomService(roomModel);
   const roomController = createRoomController(roomService);
 

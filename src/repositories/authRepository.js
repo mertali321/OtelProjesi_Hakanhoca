@@ -6,7 +6,7 @@ const userColumns = `
   p.aktif_mi AS staffActive
 `;
 
-export function createAuthModel(pool) {
+export function createAuthRepository(pool) {
   return {
     async findByUsername(username) {
       const [rows] = await pool.execute(

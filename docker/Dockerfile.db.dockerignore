@@ -1,0 +1,5 @@
+*
+!sql/
+!sql/**
+!docker/mysql-init.sh
+!docker/mysql-healthcheck.sh

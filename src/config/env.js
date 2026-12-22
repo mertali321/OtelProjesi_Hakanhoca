@@ -1,3 +1,9 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const dirname = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULT_LOG_DIR = path.resolve(dirname, '../../logs');
+
 function readPort(value, fallback, name) {
   const portText = value ?? String(fallback);
   const port = Number(portText);
@@ -89,6 +95,7 @@ export function readConfig(env = process.env) {
     port: readPort(env.PORT, 3000, 'PORT'),
     auth: { jwtSecret: env.JWT_SECRET },
     onlineBookingEnabled: env.ONLINE_BOOKING_ENABLED === '1',
+    logDir: env.LOG_DIR?.trim() || DEFAULT_LOG_DIR,
     database,
   };
 }

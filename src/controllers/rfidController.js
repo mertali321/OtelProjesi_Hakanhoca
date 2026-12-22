@@ -56,7 +56,7 @@ function validateCardType(value) {
   });
 }
 
-export function createRfidController(rfidService) {
+export function createRfidController(rfidService, logger) {
   return {
     async scan(request, response) {
       assertPlainObject(request.body, 'İstek gövdesi geçerli bir nesne olmalıdır.');
@@ -71,6 +71,12 @@ export function createRfidController(rfidService) {
         uid,
         targetRoomId,
         userId: request.user?.id ?? null,
+      });
+      logger?.info('RFID', 'Kart okutuldu', {
+        uid,
+        code: result.code,
+        allowed: Boolean(result.allowed),
+        roomNumber: result.roomNumber ?? null,
       });
       response.status(200).json(result);
     },

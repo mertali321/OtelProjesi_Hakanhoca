@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {
   validateBookingInput, validateRoomTypesQuery, validateHoldId, validateReservationId, moneyToCents, createBookingService,
 } from '../src/services/bookingService.js';
-import { createBookingModel } from '../src/models/bookingModel.js';
-import { assertRoomBookable, getRoomHoldQuota, lockRoom } from '../src/models/roomInventory.js';
+import { createBookingRepository } from '../src/repositories/bookingRepository.js';
+import { assertRoomBookable, getRoomHoldQuota, lockRoom } from '../src/repositories/roomInventory.js';
 
 const checkIn = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
 const checkOut = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
@@ -143,7 +143,7 @@ test('model submits an unpaid pending request and returns the current status on 
       throw new Error(`Unexpected SQL in booking model test: ${sql}`);
     },
   };
-  const model = createBookingModel({ async getConnection() { return connection; } });
+  const model = createBookingRepository({ async getConnection() { return connection; } });
 
   const first = await model.submitRequest(customer, holdId);
   assert.equal(first.reservation.status, 'Beklemede');
@@ -217,7 +217,7 @@ test('model cancelReservation cancels Beklemede, is idempotent on Iptal, and rej
       throw new Error(`Unexpected SQL in cancelReservation test: ${sql}`);
     },
   };
-  const model = createBookingModel({ async getConnection() { return connection; } });
+  const model = createBookingRepository({ async getConnection() { return connection; } });
 
   const cancelled = await model.cancelReservation(customer, 15);
   assert.equal(cancelled.reservation.status, 'Iptal');
@@ -318,7 +318,7 @@ test('model heartbeat refreshes son_gorulme_zamani and rejects released holds wi
       throw new Error(`Unexpected SQL in heartbeat test: ${sql}`);
     },
   };
-  const model = createBookingModel({ async getConnection() { return connection; } });
+  const model = createBookingRepository({ async getConnection() { return connection; } });
   const result = await model.heartbeat(customer, holdId);
   assert.equal(updates, 1);
   assert.equal(result.hold.activeViewers, 1);
@@ -389,7 +389,7 @@ test('model roomTypes showcase omits physical room identifiers and includes comp
       throw new Error(`Unexpected SQL in roomTypes test: ${sql}`);
     },
   };
-  const model = createBookingModel(pool);
+  const model = createBookingRepository(pool);
   const { items } = await model.roomTypes({ checkIn: null, checkOut: null, roomTypeId: null, adults: 1, children: 0 });
   assert.equal(items.length, 1);
   assert.equal(items[0].roomPrice, 1800);

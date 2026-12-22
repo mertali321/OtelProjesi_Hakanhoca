@@ -1,3 +1,5 @@
+import { toRoomTypeEntity as mapRoomTypeRow } from '../entities/RoomEntity.js';
+
 const roomTypeColumns = `
   oda_tipi_id AS id,
   tip_adi AS name,
@@ -17,25 +19,9 @@ const columnMap = {
   defaultPrice: 'varsayilan_fiyat',
 };
 
-function mapRoomTypeRow(row) {
-  if (!row) {
-    return null;
-  }
+// Oda türü satır dönüşümü src/entities/RoomEntity.js içindeki toRoomTypeEntity ile yapılır.
 
-  return {
-    id: Number(row.id),
-    name: row.name,
-    capacity: Number(row.capacity),
-    bedCount: Number(row.bedCount),
-    description: row.description ?? null,
-    squareMeters: row.squareMeters === null || row.squareMeters === undefined
-      ? null
-      : Number(row.squareMeters),
-    defaultPrice: Number(row.defaultPrice),
-  };
-}
-
-export function createRoomTypeModel(pool) {
+export function createRoomTypeRepository(pool) {
   async function findById(id) {
     const [rows] = await pool.execute(
       `SELECT ${roomTypeColumns}

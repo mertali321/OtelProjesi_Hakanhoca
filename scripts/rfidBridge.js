@@ -28,6 +28,7 @@ const DEFAULT_BRIDGE_KEY = 'rfid-local-demo-key';
 const DEFAULT_MAP_PATH =
   'C:\\Users\\MertAliAlbayrak\\Desktop\\Stm32_ogrenme\\KartTarama\\Rfid\\Debug\\Rfid.map';
 const DEFAULT_POLL_MS = 350;
+const DEFAULT_DEBOUNCE_MS = 3000;
 const UID_PATTERN = /^[0-9A-F]{2}(:[0-9A-F]{2}){3,6}$/;
 
 /**
@@ -80,6 +81,8 @@ function getConfig() {
   const apiKey = process.env.RFID_BRIDGE_KEY || DEFAULT_BRIDGE_KEY;
   const pollMsRaw = Number(process.env.RFID_POLL_MS || DEFAULT_POLL_MS);
   const pollMs = Number.isFinite(pollMsRaw) && pollMsRaw >= 100 ? pollMsRaw : DEFAULT_POLL_MS;
+  const debounceMsRaw = Number(process.env.RFID_DEBOUNCE_MS || DEFAULT_DEBOUNCE_MS);
+  const debounceMs = Number.isFinite(debounceMsRaw) && debounceMsRaw >= 500 ? debounceMsRaw : DEFAULT_DEBOUNCE_MS;
   const mapPath = process.env.STM32_MAP_PATH || DEFAULT_MAP_PATH;
   const connectionMode = (process.env.CONNECTION_MODE || 'SWD').trim().toUpperCase();
   return {
@@ -87,6 +90,7 @@ function getConfig() {
     scanUrl: `${apiBase}/api/v1/rfid/scan`,
     apiKey,
     pollMs,
+    debounceMs,
     mapPath,
     connectionMode,
   };
@@ -294,13 +298,16 @@ async function startSwdBridge(config) {
   console.log(`[SWD] CLI: ${cli}`);
   console.log(`[SWD] Map: ${config.mapPath}`);
   console.log(`[SWD] Backend API: ${config.scanUrl}`);
-  console.log(`[SWD] Izlenen adres: ${hexAddr(startAddr)} (${readLen} byte), aralik: ${config.pollMs}ms`);
+  console.log(`[SWD] Izlenen adres: ${hexAddr(startAddr)} (${readLen} byte), aralik: ${config.pollMs}ms, debounce: ${config.debounceMs}ms`);
   console.log('[SWD] Not: STM32CubeIDE Debug aciksa kapatin (kirmizi kare), yoksa ST-Link mesgul olur.');
 
   let initialized = false;
   let lastCount = 0;
   let busyErrorShown = false;
   let running = false;
+  // Kart okuyucuda tutuldugu surece art arda gelen ayni UID okumalarini tek okutma sayar.
+  const lastSeenByUid = new Map();
+  const debounceLoggedByUid = new Set();
 
   const poll = async () => {
     if (running) return;
@@ -360,6 +367,20 @@ async function startSwdBridge(config) {
           console.log(`[SWD] Okunan deger gecersiz UID: "${rawUid}"`);
           return;
         }
+
+        const now = Date.now();
+        const prevSeen = lastSeenByUid.get(uid) || 0;
+        lastSeenByUid.set(uid, now);
+        if (now - prevSeen < config.debounceMs) {
+          if (!debounceLoggedByUid.has(uid)) {
+            console.log(
+              `[DEBOUNCE] ${uid} art arda okundu; karti kaldirip ${Math.round(config.debounceMs / 1000)} sn bekleyene kadar tekrar islenmeyecek.`
+            );
+            debounceLoggedByUid.add(uid);
+          }
+          return;
+        }
+        debounceLoggedByUid.delete(uid);
 
         let response;
         try {
@@ -434,12 +455,17 @@ async function startSerialBridge(config) {
     console.log(`[SERIAL] Backend API: ${config.scanUrl}`);
   });
 
+  const lastSeenByUid = new Map();
   const parser = port.pipe(new ReadlineParser({ delimiter: '\n' }));
   parser.on('data', async (line) => {
     const trimmed = String(line || '').trim();
     if (!trimmed) return;
     const uid = normalizeUid(trimmed);
     if (!uid) return;
+    const now = Date.now();
+    const prevSeen = lastSeenByUid.get(uid) || 0;
+    lastSeenByUid.set(uid, now);
+    if (now - prevSeen < config.debounceMs) return;
     try {
       const response = await sendScanToBackend(config, uid);
       console.log(formatScanLog(uid, response));

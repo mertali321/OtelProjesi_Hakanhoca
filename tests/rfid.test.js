@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import test from 'node:test';
 import express from 'express';
-import { createRfidModel } from '../src/models/rfidModel.js';
+import { createRfidRepository } from '../src/repositories/rfidRepository.js';
 import { createRfidService } from '../src/services/rfidService.js';
 import { createRfidController } from '../src/controllers/rfidController.js';
 import { createRfidRoutes } from '../src/routes/rfidRoutes.js';
@@ -359,7 +359,7 @@ function createFakePool({
 
 async function startServer(t, poolOptions) {
   const pool = createFakePool(poolOptions);
-  const model = createRfidModel(pool);
+  const model = createRfidRepository(pool);
   const service = createRfidService(model);
   const controller = createRfidController(service);
   const authService = createFakeAuthService();

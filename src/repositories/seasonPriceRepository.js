@@ -103,7 +103,7 @@ async function withTransaction(pool, operation) {
   }
 }
 
-export function createSeasonPriceModel(pool) {
+export function createSeasonPriceRepository(pool) {
   /**
    * Amaç: Tek bir sezon fiyatını oda tipi adıyla birlikte getirir.
    * Tablolar: SezonFiyati, OdaTipi (JOIN okuma).

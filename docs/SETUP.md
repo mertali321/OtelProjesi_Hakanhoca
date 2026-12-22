@@ -2,14 +2,14 @@
 
 ## Docker Compose ile yerel geliştirme
 
-Node.js uygulaması `app`, MySQL ise `db` servisinde çalışır. Uygulama MySQL'e Compose ağı içindeki `db` adıyla bağlanır. Kalıcı MySQL verileri `otel_mysql_data` volume'ünde tutulur. Compose volume adına proje öneki ekleyebilir. MySQL portu host üzerinde yayımlanmaz.
+Node.js uygulaması `app`, MySQL 8.4 ise `db` servisinde **Windows Docker Desktop** üzerinde çalışır. Uygulama MySQL'e Compose ağı içindeki `db` adıyla bağlanır. Kalıcı MySQL verileri `otel_mysql_data` volume'ünde tutulur. MySQL portu yalnızca yerel makinede MySQL Workbench erişimi için `127.0.0.1:3307` olarak yayımlanır (`DB_EXTERNAL_PORT` ile değiştirilebilir).
 
-1. Docker Engine ve Compose desteğini çalıştırın.
+1. **Windows Docker Desktop** uygulamasını açın.
 2. `.env` henüz yoksa `.env.example` dosyasını `.env` adına kopyalayın.
-3. `DB_PASSWORD` ve `MYSQL_ROOT_PASSWORD` değerlerini birbirinden farklı yerel parolalarla doldurun. Üçüncü aşama için `JWT_SECRET` değerini en az 32 UTF-8 bayt uzunluğunda rastgele bir değerle ayarlayın.
-4. `docker compose up --build -d` komutuyla servisleri başlatın.
-5. `docker compose ps` ve `docker compose logs app db` ile durumu inceleyin.
-6. `GET http://127.0.0.1:3000/api/v1/health/ready` isteğini gönderin.
+3. `DB_PASSWORD` ve `MYSQL_ROOT_PASSWORD` değerlerini birbirinden farklı yerel parolalarla doldurun; `JWT_SECRET` değerini en az 32 UTF-8 bayt uzunluğunda rastgele bir değerle ayarlayın (`PORT=3003`, `DB_SEED_DEMO=1`, `ONLINE_BOOKING_ENABLED=1`).
+4. `docker compose -p otel-local up --build -d --wait` komutuyla servisleri başlatın.
+5. `docker compose -p otel-local ps` ve `docker compose -p otel-local logs app db` ile durumu inceleyin.
+6. `GET http://127.0.0.1:3003/api/v1/health/ready` isteğini gönderin.
 
 İlk boş MySQL veri dizininde `sql/01_sema.sql` ile `sql/07_prosedurler_viewlar.sql` arasındaki dosyalar sayısal sırayla uygulanır. Bunlar şemayı, ilişkileri, trigger'ları, normalizasyonu, function, procedure ve view'ları oluşturur. `DB_SEED_DEMO=0` varsayılanı örnek veri yüklemeyi kapalı tutar. Yeni ve boş yerel veritabanını örneklerle kurmak için ilk başlatmadan önce `DB_SEED_DEMO=1` seçilebilir.
 
@@ -17,23 +17,13 @@ Node.js uygulaması `app`, MySQL ise `db` servisinde çalışır. Uygulama MySQL
 
 MySQL 8.4 imajı kullanılır. İmaj veritabanını SQL dosyalarından önce oluşturduğu için sunucu `utf8mb4` ve `utf8mb4_turkish_ci` ile başlatılır. SQL function kurulumu için `log-bin-trust-function-creators=1` kullanılır. İlk kurulum sonunda uygulama hesabına (`otel_app`) tüm veritabanında `SELECT`, Hedef 4 kapsamında ise yalnızca `OdaTipi`, `Oda` ve `Misafir` tablolarında `INSERT, UPDATE, DELETE` yetkisi verilir (en az yetki ilkesi). Mevcut kalıcı bir Docker volume’ünü sıfırlamadan Hedef 4 yetkilerine yükseltmek için `root` ile bu üç tabloya `GRANT INSERT, UPDATE, DELETE` uygulanır ve `FLUSH PRIVILEGES` çalıştırılır. Veritabanı healthcheck'i son view'a erişimi ve kurulum tamamlandı işaretini kontrol eder. Uygulama, veritabanı sağlıklı olduktan sonra başlar. Her iki serviste `unless-stopped` yeniden başlatma politikası vardır.
 
-Docker Engine Ubuntu WSL içinde çalışıyorsa, proje klasöründe PowerShell'den Compose'u şu şekilde çağırın.
+Servisleri verileri koruyarak durdurmak için aşağıdaki komutu kullanın:
 
 ```powershell
-Start-Process wsl.exe -ArgumentList '-d','Ubuntu','--','sleep','infinity' -WindowStyle Hidden
-wsl -d Ubuntu -u root -- docker compose up --build -d
-wsl -d Ubuntu -u root -- docker compose ps
+docker compose -p otel-local stop
 ```
 
-İlk komut Ubuntu oturumunu açık tutar. Bu bilgisayarda kısa Compose komutları sona erdiğinde WSL boşta kapanıyordu. Arka plan oturumunu açık tutmak, Docker servislerine Windows'tan erişimin sürmesini sağlar. Bilgisayar yeniden başlatıldığında bu adımı yeniden uygulayın.
-
-Yerel Node.js süreci hâlihazırda 3000 portunu kullanıyorsa iki çalıştırma biçimi için ayrı port seçin veya önce mevcut API sürecini durdurun.
-
-Servisleri verileri koruyarak durdurmak için aşağıdaki komutu kullanın.
-
-```powershell
-docker compose stop
-```
+MySQL Workbench 8.0 ile veritabanını canlı incelemek için `127.0.0.1` · port `3307` · kullanıcı `root` · `.env` içindeki `MYSQL_ROOT_PASSWORD` ile bağlanabilirsiniz.
 
 ## Müşteri rezervasyonu için yerel demo
 
@@ -43,17 +33,17 @@ docker compose stop
 $env:PORT = '3003'
 $env:DB_SEED_DEMO = '1'
 $env:ONLINE_BOOKING_ENABLED = '1'
-docker compose -p otel-booking-local up --build -d --wait
+docker compose -p otel-local up --build -d --wait
 ```
 
-Docker, Ubuntu WSL içinde kuruluysa son satır yerine `wsl -d Ubuntu -u root -- env PORT=3003 DB_SEED_DEMO=1 ONLINE_BOOKING_ENABLED=1 docker compose -p otel-booking-local up --build -d --wait` kullan. Müşteri sayfası `/booking/`, personel sayfası `/panel/` ve hazır olma kontrolü `/api/v1/health/ready` adresindedir.
+Müşteri sayfası `http://127.0.0.1:3003/booking/`, personel paneli `http://127.0.0.1:3003/panel/`, oda kataloğu `http://127.0.0.1:3003/panel/rooms/` ve hazır olma kontrolü `http://127.0.0.1:3003/api/v1/health/ready` adresindedir.
 
 Uygulama özelliği `ONLINE_BOOKING_ENABLED=1` ile açar. Temiz Docker kurulumu SQL 09 ve 10 şema eklerini yükler. Kampanya örnekleri SQL 11’den, yalnızca ilk kurulumda `DB_SEED_DEMO=1` seçildiğinde yüklenir. Mevcut bir veritabanında geçiş için önce yedek ve kullanıcı onayı alınır. SQL 09 sonrasında `sp_konaklama_hesapla` için `EXECUTE`, heartbeat için `RezervasyonTutma.son_gorulme_zamani` sütununda `UPDATE` dahil, `docker/mysql-init.sh` içindeki sınırlı uygulama izinleri kontrol edilir.
 
 Yeni bir demo konteynerinde `/panel/` giriş ekranında takılmamak için `yonetici` ve `resepsiyon` hesaplarına kendi seçtiğiniz en az 8 karakterli parolayı şu komutla atayın (isteğe bağlı olarak sonuna Compose proje adını ekleyin):
 
 ```powershell
-npm run demo:staff-password -- <SeçtiğinParola> otel-booking-local
+npm run demo:staff-password -- <SeçtiğinParola> otel-local
 ```
 
 ## Hazır MySQL ile yerel Node.js
@@ -106,6 +96,6 @@ Yerel deneme veritabanı hazırlanmış bu Windows bilgisayarda `.env` dosyası 
 - Port kullanım hatasında `PORT` ve Compose host port eşlemesini birlikte kontrol edin.
 - SQL ilk kurulum hatasında önce `docker compose logs db` çıktısını inceleyin. Verileri silerek yeniden denemek yerine hatalı SQL aşamasını belirleyin.
 
-## Yayın hedefi
+## Çalışma Hedefi
 
-Yerel Compose ortamı bu aşamanın çalışma ortamıdır. Vercel yayını, harici MySQL erişimi, TLS bağlantısı, ortam değişkenleri ve bağlantı havuzu sınırları son aşamada doğrulanacaktır. Ubuntu, Nginx ve HTTPS ile bağımsız sunucu yayını ayrıca kararlaştırılacak bir dağıtım yoludur.
+Proje tamamen **Windows Docker Desktop + Docker Compose** üzerinde çalışacak şekilde yapılandırılmıştır (`docker/Dockerfile.db` ile SQL kurulumu imaj içine alınmıştır; WSL veya harici bulut dağıtımı gerektirmez).
